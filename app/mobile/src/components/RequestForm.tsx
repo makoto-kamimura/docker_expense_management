@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { apiFetch } from '@/api';
 import {
   KIND_TEXT,
@@ -133,7 +133,7 @@ export default function RequestForm({
   const setAlt = (i: number, patch: Partial<AltDraft>) =>
     setAlts((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   // 申請に足りない項目 (ボタンは無効にせず、押したときと、ボタンの下に表示する)
   const missing = submitMissing(t, { reviewers: reviewers.length, reason, seller, product: productName });
 

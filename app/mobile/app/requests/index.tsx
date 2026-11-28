@@ -114,11 +114,13 @@ export default function RequestsScreen() {
           <NotificationButton />
           {me?.can_request && (
             // 種類はフォームで選ぶ (絞り込み中の種類があれば初期値にする)
+            // 狭い画面で文字が縦に折り返さないよう、記号にして右端に置く
             <Button
-              title="新しいプロジェクト"
+              title="＋"
+              accessibilityLabel="新しいプロジェクト"
               variant="primary"
               size="sm"
-              style={{ flex: 1 }}
+              style={{ marginLeft: 'auto', minWidth: 44 }}
               onPress={() => router.push(kind ? `/requests/new?type=${kind}` : '/requests/new')}
             />
           )}

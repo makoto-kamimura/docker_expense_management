@@ -61,7 +61,7 @@ export default function NotificationsScreen() {
         contentContainerStyle={{ padding: 12 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
         ListEmptyComponent={
-          list ? <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>まだ通知はありません。</Text> : null
+          list ? <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>まだ通知はありません。</Text> : undefined
         }
         renderItem={({ item: n }) => (
           <Pressable

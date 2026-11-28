@@ -5,7 +5,7 @@ import { STATUS_GROUP } from '@/lib/types';
 export type IconName =
   | 'pr' | 'pr-draft' | 'merge' | 'pr-closed' | 'bag' | 'check' | 'x' | 'comment'
   | 'eye' | 'pencil' | 'arrow' | 'paperclip' | 'dot' | 'redo' | 'branch' | 'history' | 'tag' | 'bell'
-  | 'person' | 'reply';
+  | 'person' | 'reply' | 'plus';
 
 export default function Octicon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -23,6 +23,8 @@ export default function Octicon({ name, size = 16, className }: { name: IconName
         return (<><path d="M3 5.5h10l-.8 8H3.8z" {...p} /><path d="M5.75 5.5V4.25a2.25 2.25 0 0 1 4.5 0V5.5" {...p} /></>);
       case 'check':
         return <path d="M3 8.5 6.5 12 13 4.5" {...p} strokeWidth={2} />;
+      case 'plus':
+        return <path d="M8 3v10M3 8h10" {...p} strokeWidth={2} />;
       case 'x':
         return <path d="M4 4l8 8M12 4l-8 8" {...p} strokeWidth={2} />;
       case 'comment':

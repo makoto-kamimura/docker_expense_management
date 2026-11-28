@@ -117,7 +117,14 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
         <h1>{status === 'to_review' ? 'レビュー' : '稟議'}</h1>
         {user.can_request && (
           // 種類はフォームで選ぶ (絞り込み中の種類があれば初期値にする)
-          <Link className="btn btn-primary" href={kind ? `/requests/new?type=${kind}` : '/requests/new'}>新しいプロジェクト</Link>
+          <Link
+            className="btn btn-primary"
+            href={kind ? `/requests/new?type=${kind}` : '/requests/new'}
+            aria-label="新しいプロジェクト"
+            title="新しいプロジェクト"
+          >
+            <Octicon name="plus" />
+          </Link>
         )}
       </div>
 

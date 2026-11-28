@@ -27,9 +27,9 @@ RingiWoMerge の MVP と拡張機能（[readme 第16章](../../README.md#16-開�
 
 ## 2. 動作確認
 
-- [ ] **モバイルアプリの実機での確認（Expo SDK 57）**
-  - 確認済み：`expo-doctor` 21/21、`tsc --noEmit`、`expo export -p android` のバンドル。
-  - やること：SDK 57 は New Architecture 専用なので、SDK 57 に対応した Expo Go か Dev Client で、ログイン・稟議の作成からレシートの OCR まで通す。
+- [ ] **モバイルアプリの実機での確認（Expo SDK 58）**
+  - 確認済み：`expo-doctor` 20/20、`tsc --noEmit`、`expo export -p android` のバンドル。
+  - やること：SDK 58 は New Architecture 専用なので、SDK 58 に対応した Expo Go か Dev Client で、ログイン・稟議の作成からレシートの OCR まで通す。
 - [ ] **Web Push の実機での確認**
   - 確認済み：購読の登録・解除の API、鍵の検証、内部アドレスへの送信を止めること、通知の作成と既読（ローカルの Compose で API と画面を通した）。
   - やること：https の公開デモで、Chrome（PC・Android）と、ホーム画面に追加した iPhone の Safari で「この端末で通知を受け取る」→ 別のアカウントで再確認を依頼 → OS の通知が届き、押すと稟議が開くことを確かめる。
