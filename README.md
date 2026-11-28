@@ -758,7 +758,7 @@ MVP のあとで、ダッシュボード・オンボーディング・まとめ�
 |---|---|
 | Web | Next.js 15（App Router）+ React 19 + TypeScript |
 | 絵文字 | Web は Noto Color Emoji（Google Fonts から読み込む）で、端末によらず同じデザインにそろえる。モバイルは端末の絵文字 |
-| モバイル | Expo SDK 57（Expo Router、React Native 0.86）+ TypeScript 6.0 |
+| モバイル | Expo SDK 58（Expo Router、React Native 0.88）+ TypeScript 6.0 |
 | API | Rust（axum 0.7 + sqlx 0.8） |
 | データベース | PostgreSQL 16 |
 | 認証 | JWT + Argon2id |
@@ -864,7 +864,7 @@ EXPO_PUBLIC_API_BASE_URL=http://localhost:8082 npx expo start   # iOS Simulator 
 
 - 接続先は、環境変数 `EXPO_PUBLIC_API_BASE_URL` → Metro のホストの 8080 番 → `app/mobile/app.json` の `expo.extra.apiUrl` の順に決まる（詳しくは [app/mobile/README.md](app/mobile/README.md)）。
 - ローカルの Compose は API を 127.0.0.1:8082 にしか公開していないので、実機から使うときは到達できる URL を指定する。公開デモ（Expo Go）は `https://expense.makoto-kamimura.com/api` を指定して起動している。
-- SDK 57 は New Architecture 専用のため、Expo Go も SDK 57 に対応した版が必要。
+- SDK 58 は New Architecture 専用のため、Expo Go も SDK 58 に対応した版が必要。
 
 **Web Push** は https か `localhost` で開いたときだけ使える。VAPID の鍵は初回起動時に API が作って DB に保存するので、設定しなくても動く（環境変数で指定することもできる。[運用手順書](docs/runbooks/operation.md)の5章）。
 

@@ -153,6 +153,7 @@ export function Button({
   busy,
   size = 'md',
   style,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
@@ -162,11 +163,14 @@ export function Button({
   /** sm = 画面上部のナビゲーションなど、控えめに置くボタン */
   size?: 'md' | 'sm';
   style?: ViewStyle;
+  /** title が記号だけのときに、読み上げ用の言葉を渡す */
+  accessibilityLabel?: string;
 }) {
   const v = variantColors(variant);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       disabled={disabled || busy}
       style={({ pressed }) => [

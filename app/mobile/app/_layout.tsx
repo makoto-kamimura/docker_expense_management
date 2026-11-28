@@ -28,7 +28,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: 'RingiWoMerge' }} />
         <Stack.Screen name="onboarding" options={{ title: 'ようこそ', headerBackVisible: false }} />
         <Stack.Screen name="requests/index" options={{ title: '購入稟議', headerBackVisible: false }} />
-        <Stack.Screen name="requests/new" options={{ title: '新しいプロジェクト' }} />
+        <Stack.Screen name="requests/new" options={{ title: '＋ 新規' }} />
         <Stack.Screen name="requests/[id]" options={{ title: '稟議' }} />
         <Stack.Screen name="requests/edit/[id]" options={{ title: '稟議の編集' }} />
         <Stack.Screen name="requests/purchase/[id]" options={{ title: '購入済みにする' }} />

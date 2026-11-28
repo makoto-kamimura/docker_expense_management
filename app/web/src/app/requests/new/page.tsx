@@ -41,7 +41,7 @@ export default async function NewRequestPage(props: { searchParams: Promise<{ ty
 
   return (
     <div style={{ maxWidth: 860 }}>
-      <h1>{source ? '稟議を複製' : parent ? '稟議を分岐' : '新しいプロジェクト'}</h1>
+      <h1>{source ? '稟議を複製' : parent ? '稟議を分岐' : '＋ 新規'}</h1>
       {source && (
         <div className="notice">
           <Link href={`/requests/${source.request.id}`}>「{source.request.title}」#{source.request.id.slice(0, 7)}</Link>{' '}

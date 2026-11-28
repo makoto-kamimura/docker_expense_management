@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { apiFetch, getToken } from '@/api';
 import { checkpoints, dateRange, fmtDateTime, money } from '@/format';
@@ -15,7 +15,7 @@ export default function SummaryScreen() {
   useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
-  const pager = useRef<ScrollView>(null);
+  const pager = useRef<ScrollViewInstance>(null);
   const [d, setD] = useState<RequestDetail | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [page, setPage] = useState(0);

@@ -4,11 +4,11 @@ RingiWoMerge の Expo Router を用いた React Native アプリ。
 
 | 項目 | バージョン |
 |------|-----------|
-| Expo SDK | 57 (React Native 0.86 / React 19.2) |
-| Expo Router | `expo-router@57` (SDK と同じ番号) |
+| Expo SDK | 58 (React Native 0.88 / React 19.3) |
+| Expo Router | `expo-router@58` (SDK と同じ番号) |
 | TypeScript | 6.0 |
 
-SDK 57 は New Architecture 専用のため、Expo Go も SDK 57 対応版が必要。
+SDK 58 は New Architecture 専用のため、Expo Go も SDK 58 対応版が必要。
 
 ## セットアップ
 
