@@ -128,7 +128,7 @@ docker compose logs -f web      # Web のみ
 2. `platform/nginx/nginx.conf` に TLS 設定 / `server_name` を追加。
 3. CDN/L4LB の背後で Nginx の 80/443 を公開。
 4. `docker compose pull && docker compose up -d --build` でローリング更新。
-5. 領収書ストレージは将来 MinIO/S3 に切り替え予定 ([残タスク](../tasks/task.md) 参照)。
+5. 領収書ストレージは将来 MinIO/S3 に切り替え予定。
 
 ## 7. トラブルシュート
 

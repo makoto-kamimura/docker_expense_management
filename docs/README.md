@@ -8,8 +8,8 @@
 | [runbooks/](runbooks/) | 運用手順書（[運用手順書](runbooks/operation.md)。アラートごと・作業ごとの手順もここに足す） | 人 |
 | [incidents/](incidents/) | 障害のふりかえり（`YYYY-MM-DD-<概要>.md`） | 人 |
 | [automation/](automation/) | Issue の自動対応（Claude Code のルーティン）の[設定](automation/README.md)と、ルーティンがしたがう[手順](automation/fix-issue.md) | 人（エージェントに変えさせない） |
-| [tasks/](tasks/) | 残作業のタスク（[残タスク](tasks/task.md)）。不具合・要望は GitHub の Issue で受け付ける | 人 |
+| [tasks/](tasks/) | 残作業のタスク（`task.md` はローカル管理で git 管理外）。不具合・要望は GitHub の Issue で受け付ける | 人 |
 
 - まだ中身のないフォルダには、フォルダを git に残すための `.gitkeep` を置いている。中身ができても消さなくてよい。
 - 不具合・要望のタスクは `tasks/` にだけ置く。設計・運用の資料と混ぜない。
-- 変更の履歴は git のコミットと、[残タスク](tasks/task.md)の「対応済み」に残す。仕様の決定は readme の[決定事項](../README.md#23-決定事項)に残す。
+- 変更の履歴は git のコミットに残す。仕様の決定は readme の[決定事項](../README.md#23-決定事項)に残す。
