@@ -40,6 +40,24 @@ RingiWoMerge の MVP と拡張機能（[readme 第16章](../../README.md#16-開�
 
 承認のルール・通知の拡張（コメントの通知、モバイルの OS 通知など）・投票・AI・予算・通貨・画面の言語などは、readme の[未決事項](../../README.md#24-未決事項)で扱う。進め方が決まったら、ここにタスクとして足す。
 
+## 4. 点検で見つかったもの（2026-12-13）
+
+コードと readme・CI・GitHub の設定を突き合わせて見つけたもの。
+
+- [ ] **稟議の一覧の表示の切り分けに「下書きのみ」を足す**（[Issue #8](https://github.com/makoto-kamimura/docker_expense_management/issues/8) の要望）
+  - 今は下書きの保存（「コミット(下書き保存)」）はあるが、一覧で下書きだけに絞れない。readme の画面の章と合わせて直す。
+- [ ] **API の結合テストが無い**
+  - 確認済み：単体テスト（`#[cfg(test)]`）は `auth`・`oidc`・`previews`・`push` と、ハンドラーの `auth`・`chores`・`labels`・`notifications`・`requests` にある。
+  - やること：DB につないで HTTP から通すテスト（`app/backend/tests/`）が無い。単体テストの無いハンドラー（`attachments`・`dashboard`・`family`・`link_previews`・`ocr`・`request_types`・`sso`）も含めて、稟議の作成 → 承認 → マージの流れを通すテストを足すかを決める。
+- [ ] **Web・モバイルの自動テストが無い**
+  - CI は Web が lint・型チェック・ビルド、モバイルが型チェックだけ。
+- [ ] **`.env.example` に無い環境変数**
+  - モバイルの `EXPO_PUBLIC_API_BASE_URL`（API の URL）を、コードは読むが `.env.example` に書いていない（API 側の `BIND_ADDR`・`DATABASE_URL`・`UPLOAD_DIR` は compose が渡している）。モバイルの `.env.example` を足すか、readme の起動手順に書く。
+- [ ] **依存パッケージの更新の通知を有効にする**
+  - GitHub の Dependabot alerts が無効。有効にするか、CI に依存の点検を足す。
+- [ ] **MCP サーバー**
+  - 仕様書 [mcp.md](../../mcp.md) は「未着手」。実装するときに readme へ移し、`mcp.md` をリポジトリの直下から `docs/design/` へ移すかを決める。
+
 ## タスクの書き方
 
 - 1つの作業を1つのチェックボックスにし、分類ごとの節に足す。必要なら「確認済み」「やること」を下に書く。
