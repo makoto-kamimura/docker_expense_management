@@ -200,11 +200,17 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
           )}
 
           {phase === 'act' && started && (<>
-            {receipts.length > 0 && (
+            {/* 購入済みにしたあとも、申請者・実行する人はレシートを足せる (README.md 10.2節) */}
+            {(receipts.length > 0 || p.can_upload_receipt) && (
               <section className="box indent">
                 <div className="box-head"><h2>{t.receipt}</h2><span className="counter">{receipts.length}</span></div>
                 <div className="box-body">
-                  <Attachments files={receipts} requestId={r.id} canDelete={p.can_upload_receipt && r.status !== 'purchased'} />
+                  {receipts.length === 0 ? (
+                    <p className="muted" style={{ margin: 0 }}>添付された{t.receipt}はありません。</p>
+                  ) : (
+                    <Attachments files={receipts} requestId={r.id} canDelete={p.can_upload_receipt && r.status !== 'purchased'} />
+                  )}
+                  {p.can_upload_receipt && <AttachmentUpload requestId={r.id} kind="receipt" label={`${t.receipt}を添付`} />}
                 </div>
               </section>
             )}
