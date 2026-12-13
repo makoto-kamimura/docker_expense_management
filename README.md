@@ -881,7 +881,7 @@ EXPO_PUBLIC_API_BASE_URL=http://localhost:8082 npx expo start   # iOS Simulator 
 | `mobile` | `tsc --noEmit` |
 | `automation-guard` | AIエージェントの PR（ブランチ `claude/`）が、認証・スキーマ・依存・`platform/`・`.github/` などに触れていないか（`automation-guard.yml`） |
 
-不具合・要望は GitHub の Issue で受け付ける。運用者が Issue にラベル `ai-fix` を付けると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かないでほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
+不具合・要望は GitHub の Issue で受け付ける（`.github/ISSUE_TEMPLATE/` のテンプレートを使う）。運用者が Issue にラベル `ai-fix` を付けるか、所有者が自分で Issue を立てると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。マージは運用者が行う。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かず、GitHub の非公開の報告（Security → Report a vulnerability）で送ってほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
 
 ## 18. 認証の実装
 
