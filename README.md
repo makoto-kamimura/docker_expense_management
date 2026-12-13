@@ -756,7 +756,7 @@ MVP のあとで、ダッシュボード・オンボーディング・まとめ�
 
 | レイヤ | 技術 |
 |---|---|
-| Web | Next.js 15（App Router）+ React 19 + TypeScript |
+| Web | Next.js 16（App Router）+ React 19 + TypeScript |
 | 絵文字 | Web は Noto Color Emoji（Google Fonts から読み込む）で、端末によらず同じデザインにそろえる。モバイルは端末の絵文字 |
 | モバイル | Expo SDK 58（Expo Router、React Native 0.88）+ TypeScript 6.0 |
 | API | Rust（axum 0.7 + sqlx 0.8） |
