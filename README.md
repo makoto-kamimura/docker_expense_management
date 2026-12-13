@@ -736,7 +736,7 @@ MVP のあとで、ダッシュボード・オンボーディング・まとめ�
 - 行きたいところ・やりたいことの稟議、分岐、再オープンと変更履歴、リンクプレビュー、ラベル（カテゴリをラベルに統合）。
 - まとめ資料の投影モードと持ち時間タイマー。
 - 家事のコミット（項目・見本画像・所要時間と推奨頻度・実績・トロフィー・レビューでの考慮）。
-- モバイルを Expo SDK 57 に更新。
+- モバイルを Expo SDK 57 に更新（2026-11 に SDK 58 へ）。
 - 次に動く人（自分の番 / 相手の番）の表示と、再確認の依頼の立場での表示（確認依頼あり / 確認待ち）。アプリ内の通知と Web Push。
 - 申請 → 承認 → 実行の3段の流れの表示と、稟議ごとの担当者（マージされたあとに動く人）。コメントでの返事のお願い（会話のボールの受け渡し）と、詳細画面の自動の読み直し。
 
@@ -756,7 +756,7 @@ MVP のあとで、ダッシュボード・オンボーディング・まとめ�
 
 | レイヤ | 技術 |
 |---|---|
-| Web | Next.js 15（App Router）+ React 19 + TypeScript |
+| Web | Next.js 16（App Router）+ React 19 + TypeScript |
 | 絵文字 | Web は Noto Color Emoji（Google Fonts から読み込む）で、端末によらず同じデザインにそろえる。モバイルは端末の絵文字 |
 | モバイル | Expo SDK 58（Expo Router、React Native 0.88）+ TypeScript 6.0 |
 | API | Rust（axum 0.7 + sqlx 0.8） |
@@ -819,7 +819,7 @@ docker_expense_management/
 
 | サービス | イメージ | ホストのポート | 役割 |
 |---|---|---|---|
-| `nginx` | nginx:1.27-alpine | 3100 | 入り口。`/api/` を backend、それ以外を web に振り分ける（本文の上限 12MB） |
+| `nginx` | nginx:1.30-alpine | 3100 | 入り口。`/api/` を backend、それ以外を web に振り分ける（本文の上限 12MB） |
 | `web` | `platform/web/Dockerfile` | 3000 | Next.js |
 | `backend` | `platform/backend/Dockerfile` | 8082（コンテナ内は 8080） | API。Tesseract を含む |
 | `db` | postgres:16-alpine | 5432 | データベース |
@@ -881,7 +881,7 @@ EXPO_PUBLIC_API_BASE_URL=http://localhost:8082 npx expo start   # iOS Simulator 
 | `mobile` | `tsc --noEmit` |
 | `automation-guard` | AIエージェントの PR（ブランチ `claude/`）が、認証・スキーマ・依存・`platform/`・`.github/` などに触れていないか（`automation-guard.yml`） |
 
-不具合・要望は GitHub の Issue で受け付ける。運用者が Issue にラベル `ai-fix` を付けると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かないでほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
+不具合・要望は GitHub の Issue で受け付ける（`.github/ISSUE_TEMPLATE/` のテンプレートを使う）。運用者が Issue にラベル `ai-fix` を付けるか、所有者が自分で Issue を立てると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。マージは運用者が行う。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かず、GitHub の非公開の報告（Security → Report a vulnerability）で送ってほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
 
 ## 18. 認証の実装
 
