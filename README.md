@@ -742,7 +742,7 @@ MVP のあとで、ダッシュボード・オンボーディング・まとめ�
 
 ### Phase 3：本番化
 
-残りの作業は [docs/tasks/task.md](docs/tasks/task.md) にまとめる。
+残りの作業は手元の `docs/tasks/task.md`（git 管理外）にまとめる。
 
 ---
 

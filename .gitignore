@@ -24,3 +24,6 @@ platform/.env
 # Private Expo Go QR (contains the server address)
 docs/qr.*
 *.tsbuildinfo
+
+# 残タスクの一覧はローカル管理（git 管理外）
+docs/tasks/task.md
