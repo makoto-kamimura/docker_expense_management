@@ -13,6 +13,9 @@ app/web/out/
 app/mobile/node_modules/
 app/mobile/.expo/
 app/mobile/dist/
+# ネイティブ生成物 (expo prebuild で再生成できる)
+app/mobile/ios/
+app/mobile/android/
 
 # Local env files inside platform/
 platform/.env
