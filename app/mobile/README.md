@@ -37,6 +37,25 @@ EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8082 npx expo start       # Android Emu
 EXPO_PUBLIC_API_BASE_URL=https://expense.makoto-kamimura.com/api npx expo start   # 実機から公開デモの API を使う
 ```
 
+## bundle id / package の設定
+
+`app.json` の iOS の `bundleIdentifier` と Android の `package` は仮の値 (`com.example.expense`) で、実機ビルドの署名には使えない。[app.config.ts](app.config.ts) が環境変数 `APP_BUNDLE_ID` で両方を上書きするので、自分のリバースドメインを `app/mobile/.env` (git 管理外) に書く。未設定なら `app.json` の値のまま。
+
+```bash
+cp .env.example .env   # APP_BUNDLE_ID=com.yourname.expense を設定する
+```
+
+## 実機ビルド (Expo Go を使わない)
+
+ネイティブの `ios/`・`android/` は `expo prebuild` で作る生成物で、git 管理外。
+
+```bash
+npx expo prebuild --platform ios
+EXPO_PUBLIC_API_BASE_URL=https://expense.makoto-kamimura.com/api npx expo run:ios --device --configuration Release
+```
+
+`EXPO_PUBLIC_API_BASE_URL` はビルド時にアプリに焼き込まれるので、端末から届く URL を指定する。
+
 ## 実装範囲
 
 - ログイン (JWT を SecureStore に保存)

@@ -157,6 +157,10 @@ Web のサーバサイドからは Docker DNS で `http://backend:8080` を解�
 - Android Emulator: `http://10.0.2.2:8082` を指定。
 - 実機: 端末から届く URL が必要 (Compose の API は 127.0.0.1 のみ公開なので、ポートの公開範囲を変えるか、公開デモの `https://expense.makoto-kamimura.com/api` を使う)。
 
+### Mobile の実機ビルドで署名に失敗する
+
+`app.json` の bundle id / package は仮の値 (`com.example.expense`) で、署名に使えない。`app/mobile/.env` (git 管理外) の `APP_BUNDLE_ID` に自分のリバースドメインを設定する ([app.config.ts](../../app/mobile/app.config.ts) が上書きする)。設定を変えたら `npx expo prebuild --platform ios --clean` で `ios/` を作り直す。
+
 ### Web Push の通知が届かない
 
 - 通知の画面 (`/notifications`) の「この端末への通知」に理由が出る。https (または `localhost`) で開いているか、ブラウザでこのサイトの通知が許可されているかを確認する。iPhone・iPad はホーム画面に追加したアプリから開く必要がある。
