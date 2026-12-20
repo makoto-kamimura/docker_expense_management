@@ -23,10 +23,10 @@ export default async function DashboardPage() {
         <Stat k="自分の番" v={d.my_turn} href="/requests" tone={filterTone('my_turn')} />
         <Stat k="相手の番" v={d.their_turn} href="/requests?turn=their_turn" tone={filterTone('their_turn')} />
         <Stat k="稟議の数" v={d.total_requests} href="/requests?turn=all" />
-        <Stat k="レビュー待ち" v={d.waiting_for_review} href="/requests?filter=waiting&turn=all" tone={filterTone('waiting')} />
+        <Stat k="申請/確認" v={d.waiting_for_review} href="/requests?filter=waiting&turn=all" tone={filterTone('waiting')} />
         <Stat k="自分のレビュー待ち" v={d.waiting_for_my_review} href="/requests?filter=to_review&turn=all" tone={filterTone('to_review')} />
-        <Stat k="承認済み (購入前)" v={d.approved} href="/requests?filter=approved&turn=all" tone={filterTone('approved')} />
-        <Stat k="完了 (購入・お出かけ)" v={d.purchased} href="/requests?filter=purchased&turn=all" tone={filterTone('purchased')} />
+        <Stat k="承認・マージ" v={d.approved} href="/requests?filter=approved&turn=all" tone={filterTone('approved')} />
+        <Stat k="完了" v={d.purchased} href="/requests?filter=purchased&turn=all" tone={filterTone('purchased')} />
       </div>
 
       <div className="box">

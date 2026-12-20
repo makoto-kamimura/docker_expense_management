@@ -91,6 +91,7 @@ export function describeEvent(e: Extract<TimelineEntry, { type: 'event' }>, kind
         : `${who} がこの申請を作成しました`;
     case 'branched': return `${who} がこの稟議から「${e.metadata.child_title ?? '新しい稟議'}」を分岐しました`;
     case 'submitted': return `${who} がレビューを依頼しました${choreNote(e.metadata)}`;
+    // 次の 3 つは、再確認の依頼とレビュー中をなくす前の記録
     case 'resubmitted': return `${who} が内容を見直して再度レビューを依頼しました${choreNote(e.metadata)}`;
     case 'started_review': return `${who} がレビューを開始しました`;
     case 'changes_requested': return `${who} が再確認を依頼しました`;
@@ -147,10 +148,8 @@ export function flowSteps(d: Pick<RequestDetail, 'request' | 'requester' | 'assi
   const t = KIND_TEXT[r.kind];
   const states = ((): [FlowState, FlowState, FlowState] => {
     switch (r.status) {
-      case 'draft':
-      case 'changes_needed': return ['current', 'todo', 'todo'];
+      case 'draft': return ['current', 'todo', 'todo'];
       case 'submitted':
-      case 'under_review':
       case 'approved': return ['done', 'current', 'todo'];
       case 'merged': return ['done', 'done', 'current'];
       case 'purchased': return ['done', 'done', 'done'];
@@ -160,11 +159,10 @@ export function flowSteps(d: Pick<RequestDetail, 'request' | 'requester' | 'assi
         return r.submitted_at ? ['done', 'stopped', 'todo'] : ['stopped', 'todo', 'todo'];
     }
   })();
-  const requestNote: Partial<Record<typeof r.status, string>> = { draft: '下書き', changes_needed: '見直して再申請' };
+  const requestNote: Partial<Record<typeof r.status, string>> = { draft: '下書き' };
   const approveNote: Partial<Record<typeof r.status, string>> = {
-    submitted: 'レビュー待ち',
-    under_review: 'レビュー中',
-    approved: '承認済み・マージ待ち',
+    submitted: '申請/確認',
+    approved: '承認・マージ待ち',
   };
   return [
     { phase: 'request', title: '申請', people: [d.requester], note: requestNote[r.status] ?? '申請済み', state: states[0] },
@@ -174,29 +172,24 @@ export function flowSteps(d: Pick<RequestDetail, 'request' | 'requester' | 'assi
       people: d.reviewers,
       note: states[1] === 'stopped'
         ? (r.close_reason === 'rejected' ? '却下' : '取り下げ')
-        : approveNote[r.status] ?? (states[1] === 'done' ? 'マージ済み' : 'レビューとマージ'),
+        : approveNote[r.status] ?? (states[1] === 'done' ? 'マージ' : 'レビューとマージ'),
       state: states[1],
     },
     {
       phase: 'act',
       title: '実行',
       people: [actorOf(d)],
-      note: states[2] === 'done' ? t.done : states[2] === 'stopped' ? '取り下げ' : `${d.assignee ? '担当者が' : '申請者が'}${t.actVerb}`,
+      note: states[2] === 'done' ? '完了' : states[2] === 'stopped' ? '取り下げ' : `${d.assignee ? '担当者が' : '申請者が'}${t.actVerb}`,
       state: states[2],
     },
   ];
 }
 
-/**
- * 詳細画面を開いたときに出す段 (今の段か、止まった段)。
- * 再確認の依頼中は、理由のコメントと編集・再申請の操作がある承認を開く。完了は実行。
- */
+/** 詳細画面を開いたときに出す段 (今の段か、止まった段)。完了は実行 */
 export function currentPhase(r: Pick<RequestDetail['request'], 'status' | 'merged_at' | 'submitted_at'>): FlowPhase {
   switch (r.status) {
     case 'draft': return 'request';
     case 'submitted':
-    case 'under_review':
-    case 'changes_needed':
     case 'approved': return 'review';
     case 'merged':
     case 'purchased': return 'act';

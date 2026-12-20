@@ -9,8 +9,9 @@ import { useTheme } from '@/theme';
 
 const KIND_ICON: Record<NotificationKind, string> = {
   review_requested: '👀',
-  resubmitted: '👀',
+  revised: '✏️',
   reopened: '👀',
+  resubmitted: '👀',
   changes_requested: '🔄',
   approved: '👍',
   rejected: '🙅',

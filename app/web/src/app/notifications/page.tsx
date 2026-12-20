@@ -9,14 +9,15 @@ import PushToggle from '@/components/PushToggle';
 
 const KIND_ICON: Record<NotificationKind, IconName> = {
   review_requested: 'eye',
-  resubmitted: 'eye',
+  revised: 'pencil',
   reopened: 'eye',
+  resubmitted: 'eye',
   changes_requested: 'redo',
-  approved: 'check',
-  rejected: 'x',
+  approved: 'stamp',
+  rejected: 'stop',
   merged: 'merge',
   assigned: 'person',
-  purchased: 'bag',
+  purchased: 'check-circle',
   reply_requested: 'reply',
   replied: 'comment',
 };

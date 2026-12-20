@@ -9,12 +9,13 @@ import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
 import { LabelEditor } from '@/components/Labels';
 import { AssigneeEditor } from '@/components/Assignee';
 import { FlowSteps } from '@/components/Flow';
+import { StatusMap } from '@/components/FlowGuide';
 import { AskLine, AskPicker, ReplyBanner } from '@/components/Asks';
-import { DECISION_LABEL, KIND_TEXT, actorOf, statusLabel, typeOf, viewerRole, type Me, type Member, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
+import { DECISION_LABEL, KIND_TEXT, actorOf, statusLabel, typeOf, type Me, type Member, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
 import { useTheme } from '@/theme';
 import Markdown from '@/components/Markdown';
 
-type Action = 'submit' | 'approve' | 'request-changes' | 'reject' | 'merge' | 'close' | 'reopen';
+type Action = 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen';
 
 /** 3段の流れで選んだ段の見出し (Web と同じ) */
 const PHASE_HEAD: Record<FlowPhase, string> = {
@@ -179,7 +180,7 @@ export default function RequestDetailScreen() {
       <Text style={{ fontSize: 22, color: C.fg }}>{typeOf(types, r.type_id, r.kind).icon} {r.title}</Text>
       <Text style={s.muted}>種類: {typeOf(types, r.type_id, r.kind).name}</Text>
       <Text style={{ fontSize: 24, fontWeight: '700', color: C.fg, marginVertical: 4 }}>{price}</Text>
-      <StatusBadge status={r.status} kind={r.kind} hint viewer={viewerRole(d, me.id)} myTurn={d.my_turn} />
+      <StatusBadge status={r.status} hint myTurn={d.my_turn} />
       {d.parent && (
         <Text style={[s.link, { marginTop: 6 }]} onPress={() => router.push(`/requests/${d.parent!.id}`)}>
           ⑂ 「{d.parent.title}」#{d.parent.id.slice(0, 7)} から分岐
@@ -191,6 +192,7 @@ export default function RequestDetailScreen() {
       </Text>
 
       <FlowSteps d={d} meId={me.id} selected={phase} onSelect={(ph) => setPicked(ph === live ? null : ph)} />
+      <StatusMap status={r.status} approvalTasks={r.approval_tasks} />
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <Text style={{ fontSize: 17, fontWeight: '600', color: C.fg }}>{PHASE_HEAD[phase]}</Text>
@@ -295,12 +297,12 @@ export default function RequestDetailScreen() {
             </>
           )}
 
-          {(r.status === 'submitted' || r.status === 'under_review') && (
+          {r.status === 'submitted' && (
             p.can_approve ? (
               <>
                 <Text style={{ fontWeight: '700' }}>あなたのレビューが依頼されています</Text>
-                <Text style={s.ja}>金額・理由・リンク・資料を確認してください。</Text>
-                <TextInput style={[s.input, s.multi]} multiline value={comment} onChangeText={setComment} placeholder="コメント (再確認を依頼するときは必須)" />
+                <Text style={s.ja}>金額・理由・リンク・資料を確認して、承認か却下を選んでください。直してほしいことは、返事をお願いするコメントで申請者に伝えます。</Text>
+                <TextInput style={[s.input, s.multi]} multiline value={comment} onChangeText={setComment} placeholder="コメント (任意)" />
                 <Button title="アプルーブ(承認)" variant="primary" busy={busy} onPress={() =>
                   confirm(
                     'この稟議を承認しますか？',
@@ -309,7 +311,6 @@ export default function RequestDetailScreen() {
                     'アプルーブ(承認)',
                     () => run('approve', true),
                   )} />
-                <Button title="再確認を依頼" disabled={!comment.trim()} onPress={() => run('request-changes', true)} />
                 <AskPicker members={members} meId={me.id} partyIds={partyIds} value={asks} onChange={setAsks} />
                 <Button title={asks.length ? 'コメントして返事をお願いする' : 'コメントだけ送る'} disabled={!comment.trim() || busy} onPress={postComment} />
                 <Button title="却下" variant="danger" onPress={reject} />
@@ -317,22 +318,15 @@ export default function RequestDetailScreen() {
             ) : (
               <>
                 <Text style={{ fontWeight: '700' }}>{d.reviewers.map((x) => x.name).join('、')} のレビュー待ちです</Text>
+                {p.can_edit && (
+                  <>
+                    <Text style={s.muted}>質問や直してほしいことはコメントで届きます。直すときは稟議を編集してください (レビュアーに知らせます)。</Text>
+                    <Button title="稟議を編集" onPress={() => router.push(`/requests/edit/${r.id}`)} />
+                  </>
+                )}
                 {p.can_close && <Button title="取り下げ" variant="danger" onPress={withdraw} />}
               </>
             )
-          )}
-
-          {r.status === 'changes_needed' && (
-            <>
-              <Text style={{ fontWeight: '700', color: C.red }}>
-                {r.requester_id === me.id ? 'レビュアーから確認依頼があります' : `${d.requester.name} の確認を待っています`}
-              </Text>
-              {r.requester_id === me.id && <Text style={s.muted}>コメントを確認して内容を更新し、再申請してください。</Text>}
-              {p.can_edit && <Button title="稟議を編集" onPress={() => router.push(`/requests/edit/${r.id}`)} />}
-              {p.can_submit && <Button title="再プッシュ(再レビュー依頼)" variant="primary" busy={busy} onPress={() => run('submit')} />}
-              {p.can_close && <Button title="取り下げ" variant="danger" onPress={withdraw} />}
-              {p.can_reject && <Button title="却下" variant="danger" onPress={reject} />}
-            </>
           )}
 
           {r.status === 'approved' && (
@@ -432,7 +426,7 @@ export default function RequestDetailScreen() {
           d.children.map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/requests/${c.id}`)} style={{ paddingVertical: 6 }}>
               <Text style={[s.link, { fontWeight: '600' }]}>{typeOf(types, c.type_id, c.kind).icon} {c.title}</Text>
-              <Text style={s.muted}>#{c.id.slice(0, 7)} · {c.requester_name} · {statusLabel(c.kind, c.status)}</Text>
+              <Text style={s.muted}>#{c.id.slice(0, 7)} · {c.requester_name} · {statusLabel(c.status)}</Text>
             </Pressable>
           ))
         )}

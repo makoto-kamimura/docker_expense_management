@@ -1,0 +1,344 @@
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { Button, C, StatusBadge, s } from './ui';
+import { nextStatuses, statusLabel, type RequestStatus } from '@/types';
+
+/** 「次から表示しない」を選んだか (端末に残す) */
+const HIDE_KEY = 'ringi.flowGuide.hidden';
+/** アプリを起動してから一度出したか (画面を移るたびには出さない) */
+let shownThisLaunch = false;
+
+type Tone = 'gray' | 'green' | 'blue' | 'purple' | 'deep' | 'red';
+
+/** 状態の色 (StatusBadge と同じ。描画のたびに今のテーマの色を読む) */
+function tone(t: Tone): { bg: string; border: string; badge: string; ink: string; text: string } {
+  switch (t) {
+    case 'gray': return { bg: C.neutralSubtle, border: C.border, badge: C.gray, ink: '#ffffff', text: C.fg };
+    case 'green': return { bg: C.successSubtle, border: C.successBorder, badge: C.green, ink: '#ffffff', text: C.fg };
+    case 'blue': return { bg: C.accentSubtle, border: C.accent, badge: C.accent, ink: '#ffffff', text: C.fg };
+    case 'purple': return { bg: C.doneSubtle, border: C.doneBorder, badge: C.purple, ink: '#ffffff', text: C.fg };
+    case 'deep': return { bg: C.complete, border: C.complete, badge: '#ffffff', ink: C.complete, text: '#ffffff' };
+    case 'red': return { bg: C.dangerSubtle, border: C.closed, badge: C.closed, ink: '#ffffff', text: C.fg };
+  }
+}
+
+const MAIN: { status: RequestStatus; tone: Tone }[] = [
+  { status: 'draft', tone: 'gray' },
+  { status: 'submitted', tone: 'green' },
+  { status: 'approved', tone: 'blue' },
+  { status: 'merged', tone: 'purple' },
+  { status: 'purchased', tone: 'deep' },
+];
+const DESCRIPTION =
+  '稟議は、下書き、申請/確認、承認、マージ、完了の順に進みます。申請/確認・承認・マージの途中で却下か取り下げになると見送りになり、再開すると申請/確認に戻ります。';
+
+// 図の大きさと置き場所 (いちばん狭いスマートフォンの幅に収まる 288)
+const W = 288;
+const H = 420;
+const NODE = { x: 28, w: 140, h: 48 };
+const TOPS = [0, 80, 160, 240, 320];
+const CX = NODE.x + NODE.w / 2;
+const CLOSED = { x: 180, y: 372, w: 104, h: 48 };
+
+/** 今の状態と、次に移れる状態。指定すると、それ以外を薄くして道を太くする */
+interface FlowFocus {
+  current: RequestStatus;
+  next: RequestStatus[];
+}
+type Emphasis = 'current' | 'next' | 'dim' | undefined;
+
+function emphasisOf(status: RequestStatus, focus?: FlowFocus): Emphasis {
+  if (!focus) return undefined;
+  if (status === focus.current) return 'current';
+  return focus.next.includes(status) ? 'next' : 'dim';
+}
+
+function describe(focus?: FlowFocus): string {
+  if (!focus) return DESCRIPTION;
+  const now = `今は${statusLabel(focus.current)}です。`;
+  if (focus.next.length === 0) return `${now}ここで終わりです。`;
+  return `${now}次に移れるのは、${focus.next.map(statusLabel).join('、')}です。`;
+}
+
+function Node({ x, y, w, h, label, mark, t, emphasis }: { x: number; y: number; w: number; h: number; label: string; mark: string; t: Tone; emphasis?: Emphasis }) {
+  const c = tone(t);
+  return (
+    <>
+      {emphasis === 'current' && (
+        <View style={{ position: 'absolute', left: x - 4, top: y - 4, width: w + 8, height: h + 8, borderRadius: 15, borderWidth: 3, borderColor: C.fg }} />
+      )}
+      <View
+        style={{
+          position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: 12, borderWidth: 2,
+          borderColor: c.border, backgroundColor: c.bg, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 10,
+          opacity: emphasis === 'dim' ? 0.3 : 1,
+        }}
+      >
+        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c.badge, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: c.ink, fontWeight: '700', fontSize: 14 }}>{mark}</Text>
+        </View>
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{label}</Text>
+      </View>
+    </>
+  );
+}
+
+/** 「今ここ」の札。(x, y) が左上 */
+function HerePill({ x, y }: { x: number; y: number }) {
+  return (
+    <View style={{ position: 'absolute', left: x, top: y, width: 60, height: 22, borderRadius: 11, backgroundColor: C.fg, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: C.card, fontSize: 12, fontWeight: '700' }}>今ここ</Text>
+    </View>
+  );
+}
+
+/** 実線 (縦か横)。t は線の太さ */
+function Bar({ x, y, len, vertical, color, t = 2 }: { x: number; y: number; len: number; vertical?: boolean; color: string; t?: number }) {
+  return (
+    <View
+      style={vertical
+        ? { position: 'absolute', left: x - t / 2, top: y, width: t, height: len, backgroundColor: color }
+        : { position: 'absolute', left: x, top: y - t / 2, width: len, height: t, backgroundColor: color }}
+    />
+  );
+}
+
+/** 点線 (縦か横)。片側だけの点線の枠は端末によって実線になるので、短い線を並べて描く */
+function Dash({ x, y, len, vertical, color, t = 2 }: { x: number; y: number; len: number; vertical?: boolean; color: string; t?: number }) {
+  const n = Math.max(1, Math.floor((len + 4) / 10));
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => {
+        const d = Math.min(6, len - i * 10);
+        return vertical
+          ? <View key={i} style={{ position: 'absolute', left: x - t / 2, top: y + i * 10, width: t, height: d, backgroundColor: color }} />
+          : <View key={i} style={{ position: 'absolute', left: x + i * 10, top: y - t / 2, width: d, height: t, backgroundColor: color }} />;
+      })}
+    </>
+  );
+}
+
+/** 矢じり。(x, y) が先端。k で大きさを変える */
+function Head({ x, y, dir, color, k = 1 }: { x: number; y: number; dir: 'down' | 'right' | 'left'; color: string; k?: number }) {
+  const a = 5 * k;
+  const b = 7 * k;
+  if (dir === 'down') {
+    return (
+      <View
+        style={{
+          position: 'absolute', left: x - a, top: y - b, width: 0, height: 0,
+          borderLeftWidth: a, borderRightWidth: a, borderTopWidth: b,
+          borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: color,
+        }}
+      />
+    );
+  }
+  return (
+    <View
+      style={{
+        position: 'absolute', left: dir === 'right' ? x - b : x, top: y - a, width: 0, height: 0,
+        borderTopWidth: a, borderBottomWidth: a,
+        ...(dir === 'right' ? { borderLeftWidth: b, borderLeftColor: color } : { borderRightWidth: b, borderRightColor: color }),
+        borderTopColor: 'transparent', borderBottomColor: 'transparent',
+      }}
+    />
+  );
+}
+
+/** 縦に並べた稟議の流れの図 (Web のスマートフォン向けの図と同じ並び)。focus を渡すと今の状態と次に移れる道を目立たせる */
+function Diagram({ focus }: { focus?: FlowFocus }) {
+  const gray = C.muted;
+  const red = C.closed;
+  const ink = C.fg;
+  const busY = CLOSED.y + CLOSED.h / 2;
+  const reopenX = CLOSED.x + CLOSED.w - 18;
+  const cur = focus ? MAIN.findIndex((m) => m.status === focus.current) : -1;
+  const back = cur >= 0 && (focus!.current === 'approved' || focus!.current === 'merged') && focus!.next.includes('submitted');
+  const reopen = (color: string, t?: number, k?: number) => (
+    <>
+      <Dash x={reopenX} y={60} len={CLOSED.y - 60} vertical color={color} t={t} />
+      <Dash x={130} y={60} len={reopenX - 130} color={color} t={t} />
+      <Dash x={130} y={60} len={TOPS[1] - 60 - 8} vertical color={color} t={t} />
+      <Head x={130} y={TOPS[1] - 1} dir="down" color={color} k={k} />
+    </>
+  );
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={describe(focus)} style={{ width: W, height: H, alignSelf: 'center' }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, opacity: focus ? 0.3 : 1 }}>
+        {TOPS.slice(0, -1).map((y, i) => (
+          <View key={y}>
+            <Bar x={CX} y={y + NODE.h} len={TOPS[i + 1] - y - NODE.h - 8} vertical color={gray} />
+            <Head x={CX} y={TOPS[i + 1] - 1} dir="down" color={gray} />
+          </View>
+        ))}
+        {/* 申請/確認・承認・マージから見送りへ (却下・取り下げ) */}
+        {[1, 2, 3].map((i) => <Dash key={i} x={10} y={TOPS[i] + NODE.h / 2} len={NODE.x - 10} color={red} />)}
+        <Dash x={10} y={TOPS[1] + NODE.h / 2} len={busY - TOPS[1] - NODE.h / 2} vertical color={red} />
+        <Dash x={10} y={busY} len={CLOSED.x - 10 - 8} color={red} />
+        <Head x={CLOSED.x - 1} y={busY} dir="right" color={red} />
+        {/* 見送りから申請/確認へ (再開) */}
+        {reopen(gray)}
+      </View>
+      <Text style={{ position: 'absolute', right: W - reopenX + 10, top: 296, color: focus?.current === 'closed' ? ink : gray, fontSize: 13, fontWeight: focus?.current === 'closed' ? '700' : '600' }}>再開</Text>
+      {/* 次に移れる道 */}
+      {cur >= 0 && cur < 4 && focus!.next.includes(MAIN[cur + 1].status) && (
+        <>
+          <Bar x={CX} y={TOPS[cur] + NODE.h + 4} len={TOPS[cur + 1] - TOPS[cur] - NODE.h - 14} vertical color={ink} t={3.5} />
+          <Head x={CX} y={TOPS[cur + 1] - 1} dir="down" color={ink} k={1.4} />
+        </>
+      )}
+      {cur >= 0 && focus!.next.includes('closed') && (
+        <>
+          <Dash x={10} y={TOPS[cur] + NODE.h / 2} len={NODE.x - 14} color={red} t={3.5} />
+          <Dash x={10} y={TOPS[cur] + NODE.h / 2} len={busY - TOPS[cur] - NODE.h / 2} vertical color={red} t={3.5} />
+          <Dash x={10} y={busY} len={CLOSED.x - 10 - 10} color={red} t={3.5} />
+          <Head x={CLOSED.x - 1} y={busY} dir="right" color={red} k={1.4} />
+        </>
+      )}
+      {focus?.current === 'closed' && reopen(ink, 3.5, 1.4)}
+      {back && (
+        <>
+          <Dash x={174} y={TOPS[cur] + 40} len={74} color={ink} t={3.5} />
+          <Dash x={248} y={TOPS[1] + 30} len={TOPS[cur] + 40 - TOPS[1] - 30} vertical color={ink} t={3.5} />
+          <Dash x={180} y={TOPS[1] + 30} len={68} color={ink} t={3.5} />
+          <Head x={NODE.x + NODE.w + 1} y={TOPS[1] + 30} dir="left" color={ink} k={1.4} />
+          <Text style={{ position: 'absolute', right: W - 242, top: (TOPS[1] + 30 + TOPS[cur] + 40) / 2 - 9, color: ink, fontSize: 13, fontWeight: '700' }}>戻す</Text>
+        </>
+      )}
+      {MAIN.map((m, i) => (
+        <Node
+          key={m.status}
+          x={NODE.x}
+          y={TOPS[i]}
+          w={NODE.w}
+          h={NODE.h}
+          label={statusLabel(m.status)}
+          mark={String(i + 1)}
+          t={m.tone}
+          emphasis={emphasisOf(m.status, focus)}
+        />
+      ))}
+      <Node {...CLOSED} label={statusLabel('closed')} mark="×" t="red" emphasis={emphasisOf('closed', focus)} />
+      {/* 「今ここ」は、見送りなら箱の上、ほかは箱の右に置く */}
+      {focus?.current === 'closed' && <HerePill x={CLOSED.x + (CLOSED.w - 60) / 2} y={CLOSED.y - 30} />}
+      {cur >= 0 && <HerePill x={NODE.x + NODE.w + 10} y={TOPS[cur] + 6} />}
+    </View>
+  );
+}
+
+/** 図をたたんだか (端末に残す。詳細を開くたびに広がらないように) */
+const FOLD_KEY = 'ringi.statusMap.folded';
+
+/**
+ * 稟議の詳細に出す「稟議の流れ」の図。今の状態に「今ここ」を付け、次に移れる状態と道だけを濃く、ほかを薄く描く。
+ * 見出しを押すとたためる。
+ */
+export function StatusMap({ status, approvalTasks }: { status: RequestStatus; approvalTasks: string | null }) {
+  const [open, setOpen] = useState(true);
+  const focus: FlowFocus = { current: status, next: nextStatuses(status, !!approvalTasks?.trim()) };
+
+  useEffect(() => {
+    SecureStore.getItemAsync(FOLD_KEY)
+      .catch(() => null)
+      .then((v) => { if (v === '1') setOpen(false); });
+  }, []);
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    (next ? SecureStore.deleteItemAsync(FOLD_KEY) : SecureStore.setItemAsync(FOLD_KEY, '1')).catch(() => {});
+  };
+
+  return (
+    <View style={s.card}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`稟議の流れ。${describe(focus)}`}
+        onPress={toggle}
+        style={[s.cardHead, { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, minHeight: 44 }]}
+      >
+        <Text style={{ color: C.muted, fontSize: 11 }}>{open ? '▼' : '▶'}</Text>
+        <Text style={[s.cardTitle, { marginRight: 6 }]}>稟議の流れ</Text>
+        <Text style={s.muted}>今は</Text>
+        <StatusBadge status={status} />
+        {focus.next.length > 0 ? (
+          <>
+            <Text style={s.muted}>次は</Text>
+            {focus.next.map((x) => <StatusBadge key={x} status={x} />)}
+          </>
+        ) : (
+          <Text style={s.muted}>ここで終わりです</Text>
+        )}
+      </Pressable>
+      {open && (
+        <View style={{ paddingVertical: 16 }}>
+          <Diagram focus={focus} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * 「稟議の流れ」の図。アプリを起動して一覧を開いたとき (起動ごとに 1 回) に出し、「?」からいつでも開ける。
+ * 「次から表示しない」を選ぶと、自動では出さない。
+ */
+export function FlowGuide() {
+  const [visible, setVisible] = useState(false);
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    SecureStore.getItemAsync(HIDE_KEY)
+      .catch(() => null)
+      .then((v) => {
+        const isHidden = v === '1';
+        setHidden(isHidden);
+        if (!isHidden && !shownThisLaunch) {
+          shownThisLaunch = true;
+          setVisible(true);
+        }
+      });
+  }, []);
+
+  const toggleHidden = () => {
+    const next = !hidden;
+    setHidden(next);
+    (next ? SecureStore.setItemAsync(HIDE_KEY, '1') : SecureStore.deleteItemAsync(HIDE_KEY)).catch(() => {});
+  };
+  const close = () => setVisible(false);
+
+  return (
+    <>
+      <Button title="?" accessibilityLabel="稟議の流れ" size="sm" style={{ minWidth: 44 }} onPress={() => setVisible(true)} />
+      <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(1, 4, 9, 0.5)' }}>
+          <View style={{ maxHeight: '92%', backgroundColor: C.card, borderTopLeftRadius: 16, borderTopRightRadius: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border }}>
+              <Text accessibilityRole="header" style={{ color: C.fg, fontSize: 18, fontWeight: '700' }}>稟議の流れ</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="閉じる" onPress={close} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: C.muted, fontSize: 20 }}>✕</Text>
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
+              <Diagram />
+            </ScrollView>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg }}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: hidden }}
+                onPress={toggleHidden}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}
+              >
+                <Text style={{ color: C.fg, fontSize: 18 }}>{hidden ? '☑' : '☐'}</Text>
+                <Text style={s.muted}>次から表示しない</Text>
+              </Pressable>
+              <Button title="わかった" variant="primary" onPress={close} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}

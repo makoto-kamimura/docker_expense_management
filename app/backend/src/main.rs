@@ -102,7 +102,6 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/requests/:id/submit", post(handlers::requests::submit))
         .route("/requests/:id/approve", post(handlers::requests::approve))
-        .route("/requests/:id/request-changes", post(handlers::requests::request_changes))
         .route("/requests/:id/reject", post(handlers::requests::reject))
         .route("/requests/:id/merge", post(handlers::requests::merge))
         .route("/requests/:id/purchase", post(handlers::requests::mark_purchased))

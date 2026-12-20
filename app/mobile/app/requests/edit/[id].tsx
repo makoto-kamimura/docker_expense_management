@@ -37,6 +37,7 @@ export default function EditRequestScreen() {
       selfId={detail.request.requester_id}
       currency={detail.request.currency}
       onSave={onSave}
+      canSubmit={detail.request.status === 'draft'}
     />
   );
 }

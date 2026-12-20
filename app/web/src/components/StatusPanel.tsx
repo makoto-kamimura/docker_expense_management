@@ -8,7 +8,7 @@ import ConfirmButton from './ConfirmButton';
 import Markdown from './Markdown';
 import Octicon, { type IconName } from './Octicon';
 
-type Action = 'submit' | 'approve' | 'request-changes' | 'reject' | 'merge' | 'close' | 'reopen';
+type Action = 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen';
 
 /**
  * 詳細画面下部の「次にやること」パネル。状態とログインユーザーの権限 (API の permissions) で内容が変わる。
@@ -89,23 +89,25 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
     );
   }
 
-  // ---- Waiting for review / Under review ----
-  if (r.status === 'submitted' || r.status === 'under_review') {
+  // ---- 申請/確認 ----
+  if (r.status === 'submitted') {
     if (p.can_approve) {
       return (
-        <Panel icon="eye" color="yellow" title="あなたのレビューが依頼されています" sub="金額・理由・リンク・資料を確認して、承認か再確認の依頼をしてください。">
+        <Panel
+          icon="eye"
+          color="yellow"
+          title="あなたのレビューが依頼されています"
+          sub="金額・理由・リンク・資料を確認して、承認か却下を選んでください。直してほしいことは、下のコメント欄で「返事のお願い」を付けて申請者に伝えます。"
+        >
           {errorBox}
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             aria-label="レビューコメント"
-            placeholder="コメント (再確認を依頼するときは必須)"
+            placeholder="コメント (任意)"
           />
           <p className="muted small" style={{ marginTop: 4 }}>Markdown が使えます。URL はそのままリンクになります。</p>
           <div className="actions" style={{ marginTop: 8 }}>
-            <button disabled={pending || !comment.trim()} onClick={() => run('request-changes', true)}>
-              再確認を依頼
-            </button>
             <ConfirmButton
               label="アプルーブ(承認)"
               className="btn-primary"
@@ -131,29 +133,20 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
       );
     }
     return (
-      <Panel icon="dot" color="yellow" title={`${reviewerNames} のレビュー待ちです`} sub="グループが確認しています。質問にはコメントで答えましょう。">
-        {errorBox}
-        {p.can_close && <WithdrawButton pending={pending} onWithdraw={() => run('close')} />}
-      </Panel>
-    );
-  }
-
-  // ---- Changes needed ----
-  if (r.status === 'changes_needed') {
-    return (
       <Panel
-        icon="redo"
-        color="red"
-        title={isRequester ? 'レビュアーから確認依頼があります' : `${detail.requester.name} の確認を待っています`}
-        sub={isRequester ? 'アクティビティのコメントを確認して、内容を更新してから再申請してください。' : '申請者が内容を見直して再申請すると、もう一度レビューできます。'}
+        icon="dot"
+        color="yellow"
+        title={`${reviewerNames} のレビュー待ちです`}
+        sub={
+          isRequester
+            ? 'グループが確認しています。質問や直してほしいことはコメントで届きます。直すときは稟議を編集してください (レビュアーに知らせます)。'
+            : 'グループが確認しています。質問にはコメントで答えましょう。'
+        }
       >
         {errorBox}
         <div className="actions">
           {p.can_edit && <Link className="btn" href={`/requests/${r.id}/edit`}>稟議を編集</Link>}
-          {p.can_submit && <button className="btn-primary" disabled={pending} onClick={() => run('submit')}>再プッシュ(再レビュー依頼)</button>}
           {p.can_close && <WithdrawButton pending={pending} onWithdraw={() => run('close')} />}
-          {p.can_reject && <RejectButton pending={pending} onReject={() => run('reject')} />}
-          {!isRequester && !p.can_reject && <span className="muted">申請者の再確認を待っています。</span>}
         </div>
       </Panel>
     );

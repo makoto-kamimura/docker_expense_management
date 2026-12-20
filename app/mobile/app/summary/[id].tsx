@@ -47,7 +47,7 @@ export default function SummaryScreen() {
       <Text style={{ color: C.muted, fontWeight: '600' }}>{t.eyebrow} · {d.family_name}</Text>
       <Text style={{ fontSize: 26, fontWeight: '700', marginTop: 8 }}>{r.title}</Text>
       <Text style={{ fontSize: 34, fontWeight: '800', marginVertical: 8 }}>{money(r.price, r.currency)}</Text>
-      <StatusBadge status={r.status} kind={r.kind} hint />
+      <StatusBadge status={r.status} hint />
       <Meta k="申請者" v={d.requester.name} />
       <Meta k="レビュアー" v={d.reviewers.map((x) => x.name).join('、') || '—'} />
       <Meta k={t.product} v={r.product_name || '—'} />
@@ -100,7 +100,7 @@ export default function SummaryScreen() {
     </View>,
     <View key="decision">
       <H>判定</H>
-      <StatusBadge status={r.status} kind={r.kind} hint />
+      <StatusBadge status={r.status} hint />
       {d.reviewers.map((x) => <Meta key={x.id} k={x.name} v={DECISION_LABEL[x.decision]} />)}
       {d.merged_by && <Meta k="マージした人" v={`${d.merged_by.name} · ${fmtDateTime(r.merged_at)}`} />}
       {r.status === 'purchased' && <Meta k={t.actualPrice} v={`${money(r.actual_price, r.currency)} · ${r.purchase_date}`} />}

@@ -35,6 +35,9 @@
   --success-fg: #116329;
   --done-hover: #7a4fd4;
   --done-border: #c297ff;
+  /* 完了 (濃い紫。マージの紫と見分ける) */
+  --complete: #512a97;
+  --complete-fg: #512a97;
   --attention-emphasis: #bf8700;
   --attention-border: #d4a72c66;
   --attention-strong-border: #d4a72c;
@@ -99,6 +102,8 @@
   --success-fg: #3fb950;
   --done-hover: #9a6eee;
   --done-border: #8957e5;
+  --complete: #6e40c9;
+  --complete-fg: #d2a8ff;
   --attention-emphasis: #9e6a03;
   --attention-border: #bb800966;
   --attention-strong-border: #bb8009;
@@ -162,6 +167,8 @@
     --success-fg: #3fb950;
     --done-hover: #9a6eee;
     --done-border: #8957e5;
+    --complete: #6e40c9;
+    --complete-fg: #d2a8ff;
     --attention-emphasis: #9e6a03;
     --attention-border: #bb800966;
     --attention-strong-border: #bb8009;
@@ -287,8 +294,9 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .state-sm { padding: 0 8px; font-size: 12px; line-height: 20px; }
 .state-open { background: var(--open); }
 .state-draft { background: var(--neutral); }
+.state-approved { background: var(--accent-emphasis); }
 .state-merged { background: var(--done); }
-.state-done { background: var(--accent-emphasis); }
+.state-done { background: var(--complete); }
 .state-closed { background: var(--closed); }
 /* 次に動くのが自分の稟議 (ボールを持っている) */
 /* ヘッダーの通知 (未読があれば数を出す) */
@@ -307,8 +315,9 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .turn-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--attention); background: var(--attention-subtle); border: 1px solid var(--attention-border); }
 .icon-open { color: var(--open-fg); }
 .icon-draft { color: var(--muted); }
+.icon-approved { color: var(--accent); }
 .icon-merged { color: var(--done); }
-.icon-done { color: var(--accent); }
+.icon-done { color: var(--complete-fg); }
 .icon-closed { color: var(--closed); }
 .label { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid transparent; line-height: 18px; background: var(--accent-subtle); color: var(--label-fg); }
 .label-muted { background: transparent; border-color: var(--border); color: var(--muted); }
@@ -491,6 +500,41 @@ dialog { border: 1px solid var(--border); border-radius: 12px; padding: 0; max-w
 dialog::backdrop { background: var(--backdrop); }
 .dialog-body { padding: 16px; }
 .dialog-foot { padding: 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+/* 稟議の流れ (起動時に出す図)。広い画面は横、スマートフォンは縦の図にする */
+dialog.flow-guide { max-width: 1080px; }
+.flow-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 12px 0 24px; }
+.flow-guide-head h2 { margin: 0; font-size: 20px; }
+.flow-guide-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.flow-guide-body { padding: 16px 24px 24px; }
+.flow-guide-body svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: inherit; }
+.flow-guide-narrow { display: none !important; max-width: 358px; }
+.flow-guide-foot { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.flow-guide-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+@media (max-width: 720px) {
+  dialog.flow-guide { width: 100%; max-width: 100%; max-height: 100%; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+  .flow-guide-wide { display: none !important; }
+  .flow-guide-narrow { display: block !important; }
+  .flow-guide-body { padding: 16px; }
+}
+
+/* 稟議の詳細の流れの図 (今の状態と、次に移れる状態) */
+.status-map { margin: 0 0 16px; }
+.status-map-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; min-height: 44px; cursor: pointer; list-style: none; background: var(--subtle); border-radius: 6px; }
+.status-map[open] > .status-map-head { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; }
+.status-map-head::-webkit-details-marker { display: none; }
+.status-map-head::before { content: "▸"; font-size: 10px; color: var(--muted); }
+.status-map[open] > .status-map-head::before { content: "▾"; }
+.status-map-title { font-weight: 600; }
+.status-map-now { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.status-map-body { padding: 16px 24px 12px; }
+.status-map-body svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: inherit; }
+.status-map-wide { max-width: 760px; }
+.status-map-narrow { display: none !important; max-width: 300px; }
+@media (max-width: 720px) {
+  .status-map-wide { display: none !important; }
+  .status-map-narrow { display: block !important; }
+  .status-map-body { padding: 12px 16px; }
+}
 
 /* ダッシュボード */
 .stats { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 24px; }

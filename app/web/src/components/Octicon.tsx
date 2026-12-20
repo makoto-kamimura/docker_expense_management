@@ -5,7 +5,7 @@ import { STATUS_GROUP } from '@/lib/types';
 export type IconName =
   | 'pr' | 'pr-draft' | 'merge' | 'pr-closed' | 'bag' | 'check' | 'x' | 'comment'
   | 'eye' | 'pencil' | 'arrow' | 'paperclip' | 'dot' | 'redo' | 'branch' | 'history' | 'tag' | 'bell'
-  | 'person' | 'reply' | 'plus';
+  | 'person' | 'reply' | 'plus' | 'send' | 'stamp' | 'check-circle' | 'stop' | 'help';
 
 export default function Octicon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -49,6 +49,16 @@ export default function Octicon({ name, size = 16, className }: { name: IconName
         return <path d="M12.5 5.5H6a3.5 3.5 0 0 0 0 7h4M10 3l2.5 2.5L10 8" {...p} />;
       case 'person':
         return (<><circle cx="8" cy="5" r="2.75" {...p} /><path d="M2.75 14a5.25 5.25 0 0 1 10.5 0" {...p} /></>);
+      case 'send':
+        return (<><path d="M14 2 2 7l5 2 2 5z" {...p} /><path d="M14 2 7 9" {...p} /></>);
+      case 'stamp':
+        return (<><path d="M6.25 2.5h3.5v3.25L12 7.5v2H4v-2l2.25-1.75z" {...p} /><path d="M3 12.5h10" {...p} /></>);
+      case 'check-circle':
+        return (<><circle cx="8" cy="8" r="5.75" {...p} /><path d="M5.25 8.25l2 2 3.5-4" {...p} /></>);
+      case 'stop':
+        return (<><circle cx="8" cy="8" r="5.75" {...p} /><path d="M4 12 12 4" {...p} /></>);
+      case 'help':
+        return (<><circle cx="8" cy="8" r="6.25" {...p} /><path d="M6.25 6.25a1.75 1.75 0 1 1 2.5 1.6c-.5.25-.75.6-.75 1.15v.25" {...p} /><circle cx="8" cy="11.5" r=".5" fill="currentColor" /></>);
       case 'reply':
         return <path d="M6.5 3.5 2.5 7.5l4 4M2.5 7.5h7a4 4 0 0 1 4 4v1" {...p} />;
       case 'dot':
@@ -63,13 +73,14 @@ export default function Octicon({ name, size = 16, className }: { name: IconName
   );
 }
 
-/** 申請の状態に対応する PR 風アイコン */
+/** 状態のアイコン (起動時の「稟議の流れ」の図と同じ絵) */
 export function statusIcon(status: RequestStatus): IconName {
   switch (STATUS_GROUP[status]) {
-    case 'draft': return 'pr-draft';
+    case 'draft': return 'pencil';
+    case 'open': return 'eye';
+    case 'approved': return 'stamp';
     case 'merged': return 'merge';
-    case 'done': return 'bag';
-    case 'closed': return 'pr-closed';
-    default: return 'pr';
+    case 'done': return 'check-circle';
+    case 'closed': return 'stop';
   }
 }

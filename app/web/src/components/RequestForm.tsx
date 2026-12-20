@@ -59,7 +59,7 @@ export default function RequestForm({
   types: RequestType[];
   selfId: string;
   currency: string;
-  /** false なら「申請する」ボタンを出さない (Submitted 以降の状態では使わない想定) */
+  /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
   canSubmit?: boolean;
   /** 分岐元の稟議 (新規作成時のみ) */
   parentId?: string;
@@ -335,7 +335,7 @@ export default function RequestForm({
         {canSubmit && reviewers.length === 0 && (
           <span className="muted small">レビューを依頼するには、レビュアーを1人以上選んでください</span>
         )}
-        <button type="submit" value="save" disabled={pending}>コミット(下書き保存)</button>
+        <button type="submit" value="save" disabled={pending}>{canSubmit ? 'コミット(下書き保存)' : 'コミット(変更を保存)'}</button>
         {canSubmit && (
           <button type="submit" value="submit" className="btn-primary" disabled={pending}>
             {pending ? '保存中…' : 'プッシュ&プルリクエスト(レビュー依頼)'}

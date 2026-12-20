@@ -85,10 +85,9 @@ pub fn permissions(me: &Member, r: &PurchaseRequest, reviewers: &[Reviewer]) -> 
     let has_approval_tasks = r.approval_tasks.as_deref().is_some_and(|t| !t.trim().is_empty());
     Permissions {
         can_edit: is_requester && s.is_editable(),
-        can_submit: is_requester && s.is_editable() && !reviewers.is_empty(),
+        can_submit: is_requester && s == Draft && !reviewers.is_empty(),
         can_approve: is_reviewer && s.is_in_review(),
-        can_request_changes: is_reviewer && s.is_in_review(),
-        can_reject: is_reviewer && (s.is_in_review() || matches!(s, ChangesNeeded | Approved)),
+        can_reject: is_reviewer && (s.is_in_review() || s == Approved),
         can_merge: (is_requester || is_reviewer) && s == Approved,
         can_mark_purchased: is_actor && s == Merged,
         can_close: is_requester && s != Draft && !s.is_finished(),
@@ -429,15 +428,15 @@ macro_rules! asked_sql {
 const ASKED_TO_REPLY: &str = asked_sql!();
 
 /// 次に動くのが自分か (ボールを持っているか)。`{me}` はログインユーザーの ID に置き換える。
-/// レビュー待ち = まだ判定していないレビュアー / 再確認の依頼・下書き = 申請者 / 承認済み = マージできる当事者 /
+/// 申請/確認 = まだ判定していないレビュアー / 下書き = 申請者 / 承認済み = マージできる当事者 /
 /// マージ済み = 担当者 (いなければ申請者)。状態に関係なく、返事のお願いが来ていれば自分の番
 macro_rules! my_turn_sql {
     () => {
         concat!(
             "((CASE
-                WHEN r.status IN ('draft', 'changes_needed') THEN r.requester_id = {me}
+                WHEN r.status = 'draft' THEN r.requester_id = {me}
                 WHEN r.status = 'merged' THEN COALESCE(r.assignee_id, r.requester_id) = {me}
-                WHEN r.status IN ('submitted', 'under_review') THEN EXISTS (
+                WHEN r.status = 'submitted' THEN EXISTS (
                     SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me} AND rr.decision = 'pending')
                 WHEN r.status = 'approved' THEN r.requester_id = {me} OR EXISTS (
                     SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})
@@ -450,7 +449,7 @@ macro_rules! my_turn_sql {
 pub const MY_TURN: &str = my_turn_sql!();
 /// 自分が当事者 (申請者・レビュアー・担当者) の進行中の稟議か、自分が返事をお願いした稟議で、相手の対応を待っているもの
 pub const THEIR_TURN: &str = concat!(
-    "((r.status IN ('submitted', 'under_review', 'changes_needed', 'approved', 'merged')
+    "((r.status IN ('submitted', 'approved', 'merged')
        AND (r.requester_id = {me} OR r.assignee_id = {me}
             OR EXISTS (SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})))
       OR EXISTS (SELECT 1 FROM reply_requests q JOIN comments c ON c.id = q.comment_id
@@ -468,10 +467,10 @@ const TURNS: [(&str, &str); 2] = [("my_turn", MY_TURN), ("their_turn", THEIR_TUR
 
 /// 一覧の段のタブ ("all" 以外) と、その条件。`{me}` はログインユーザーの ID に置き換える
 const STATUSES: [(&str, &str); 6] = [
-    ("waiting", "r.status IN ('submitted', 'under_review')"),
+    ("waiting", "r.status = 'submitted'"),
     (
         "to_review",
-        "r.status IN ('submitted', 'under_review')
+        "r.status = 'submitted'
          AND EXISTS (SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})",
     ),
     ("mine", "r.requester_id = {me}"),
@@ -590,30 +589,13 @@ async fn is_my_turn(db: &sqlx::PgPool, me: &Member, id: Uuid) -> ApiResult<bool>
     Ok(mine)
 }
 
-/// 詳細。Reviewer が Submitted の申請を開いたら Under Review に進める。
+/// 詳細。開いた稟議の通知は既読にする。
 pub async fn get_one(
     State(state): State<AppState>,
     AuthUser(me): AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<RequestDetail>> {
-    let mut request = load_request(&state, &me, id).await?;
-    if request.status == RequestStatus::Submitted {
-        let reviewers = reviewers_of(&state, id).await?;
-        if reviewers.iter().any(|r| r.id == me.id) {
-            let mut tx = state.db.begin().await?;
-            let updated = sqlx::query(
-                "UPDATE purchase_requests SET status = 'under_review' WHERE id = $1 AND status = 'submitted'",
-            )
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-            if updated.rows_affected() == 1 {
-                log_activity(&mut *tx, id, me.id, "started_review", json!({})).await?;
-            }
-            tx.commit().await?;
-            request = load_request(&state, &me, id).await?;
-        }
-    }
+    let request = load_request(&state, &me, id).await?;
     notifications::mark_request_read(&state, me.id, id).await?;
     Ok(Json(build_detail(&state, &me, request).await?))
 }
@@ -697,6 +679,10 @@ pub async fn update(
     let reviewers = reviewers_of(&state, id).await?;
     if !permissions(&me, &old, &reviewers).can_edit {
         return Err(deny(old.requester_id == me.id));
+    }
+    // 申請/確認の間に直すときは、判定する人がいなくならないようにする
+    if old.status == RequestStatus::Submitted && input.reviewer_ids.is_empty() {
+        return Err(ApiError::BadRequest("レビュー中の稟議では、レビュアーを1人以上残してください".into()));
     }
     let (type_id, kind) = request_types::resolve(&state.db, me.family_id, input.type_id, input.kind, old.type_id).await?;
     input.kind = kind;
@@ -821,11 +807,15 @@ pub async fn update(
     let mut sent = Vec::new();
     if !changed.is_empty() && old.status != RequestStatus::Draft {
         log_activity(&mut *tx, id, me.id, "updated", json!({ "fields": changed, "changes": changes })).await?;
+        // 申請/確認の間に直したら、レビュアーに知らせる (直してほしいことはコメントで伝えてもらう)
+        if old.status == RequestStatus::Submitted {
+            sent = notify(&mut tx, id, me.id, Notify::Revised, &parties(&old, &input.reviewer_ids)).await?;
+        }
         // 新しい担当者に知らせる
         if assignee != old.assignee_id {
             let ids = reviewer_ids(&reviewers);
             let p = Parties { requester_id: old.requester_id, reviewer_ids: &ids, assignee_id: assignee };
-            sent = notify(&mut tx, id, me.id, Notify::Assigned, &p).await?;
+            sent.extend(notify(&mut tx, id, me.id, Notify::Assigned, &p).await?);
         }
     }
     tx.commit().await?;
@@ -930,7 +920,7 @@ pub async fn delete(
 // ワークフロー
 // ---------------------------------------------------------------------------
 
-/// Draft / Changes Needed → Submitted
+/// Draft → Submitted (申請/確認)
 pub async fn submit(
     State(state): State<AppState>,
     AuthUser(me): AuthUser,
@@ -963,7 +953,6 @@ pub async fn submit(
     if !missing.is_empty() {
         return Err(ApiError::BadRequest(format!("次の項目を入力してください: {}", missing.join("、"))));
     }
-    let action = if req.status == RequestStatus::ChangesNeeded { "resubmitted" } else { "submitted" };
     // 申請時点の家事の実績を残す (レビュー中に実績が変わっても、申請時の状態を確認できるように)
     let c = chores::contributions(&state.db, me.family_id, me.id).await?;
     let snapshot = json!({ "chores": {
@@ -977,16 +966,15 @@ pub async fn submit(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    // 再申請では前回の判定をリセットし、もう一度レビューしてもらう
+    // 判定は未レビューから始める
     sqlx::query("UPDATE request_reviewers SET decision = 'pending', decided_at = NULL WHERE request_id = $1")
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    log_activity(&mut *tx, id, me.id, action, snapshot).await?;
-    let kind = if action == "resubmitted" { Notify::Resubmitted } else { Notify::ReviewRequested };
-    let sent = notify(&mut tx, id, me.id, kind, &parties(&req, &reviewer_ids(&reviewers))).await?;
+    log_activity(&mut *tx, id, me.id, "submitted", snapshot).await?;
+    let sent = notify(&mut tx, id, me.id, Notify::ReviewRequested, &parties(&req, &reviewer_ids(&reviewers))).await?;
     // 分岐した稟議を初めて申請したら、分岐元のアクティビティにも残す
-    if let (Some(pid), "submitted") = (req.parent_id, action) {
+    if let Some(pid) = req.parent_id {
         let already: (bool,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM activities WHERE request_id = $1 AND action = 'branched' AND metadata->>'child_id' = $2)",
         )
@@ -1007,7 +995,6 @@ pub async fn submit(
 #[derive(Clone, Copy)]
 enum Review {
     Approve,
-    RequestChanges,
     Reject,
 }
 
@@ -1018,28 +1005,18 @@ async fn review(state: &AppState, me: &Member, id: Uuid, kind: Review, input: Ac
     let is_reviewer = reviewers.iter().any(|r| r.id == me.id);
     let allowed = match kind {
         Review::Approve => perms.can_approve,
-        Review::RequestChanges => perms.can_request_changes,
         Review::Reject => perms.can_reject,
     };
     if !allowed {
         return Err(deny(is_reviewer));
     }
     let comment = clean(&input.comment);
-    if matches!(kind, Review::RequestChanges) && comment.is_none() {
-        return Err(ApiError::BadRequest("再確認してほしい内容をコメントに書いてください".into()));
-    }
     let (status_sql, decision, action, notice) = match kind {
         Review::Approve => (
             "UPDATE purchase_requests SET status = 'approved', approved_at = now() WHERE id = $1",
             ReviewerDecision::Approved,
             "approved",
             Notify::Approved,
-        ),
-        Review::RequestChanges => (
-            "UPDATE purchase_requests SET status = 'changes_needed' WHERE id = $1",
-            ReviewerDecision::ChangesRequested,
-            "changes_requested",
-            Notify::ChangesRequested,
         ),
         Review::Reject => (
             "UPDATE purchase_requests SET status = 'closed', closed_at = now(), close_reason = 'rejected' WHERE id = $1",
@@ -1076,15 +1053,6 @@ pub async fn approve(
     input: Option<Json<ActionInput>>,
 ) -> ApiResult<Json<RequestDetail>> {
     review(&state, &me, id, Review::Approve, input.map(|j| j.0).unwrap_or_default()).await
-}
-
-pub async fn request_changes(
-    State(state): State<AppState>,
-    AuthUser(me): AuthUser,
-    Path(id): Path<Uuid>,
-    input: Option<Json<ActionInput>>,
-) -> ApiResult<Json<RequestDetail>> {
-    review(&state, &me, id, Review::RequestChanges, input.map(|j| j.0).unwrap_or_default()).await
 }
 
 pub async fn reject(
@@ -1277,14 +1245,6 @@ pub async fn comment(
         }
     }
     let mut tx = state.db.begin().await?;
-    // Reviewer がコメントしたら「確認中」に進める
-    if req.status == RequestStatus::Submitted && reviewers.iter().any(|r| r.id == me.id) {
-        sqlx::query("UPDATE purchase_requests SET status = 'under_review' WHERE id = $1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        log_activity(&mut *tx, id, me.id, "started_review", json!({})).await?;
-    }
     let (comment_id, askers) = add_comment(&mut tx, id, me.id, body).await?;
     sqlx::query("INSERT INTO reply_requests (request_id, comment_id, user_id) SELECT $1, $2, UNNEST($3::uuid[])")
         .bind(id)
@@ -1523,7 +1483,34 @@ mod tests {
     }
 
     const ALL: [RequestStatus; 4] =
-        [RequestStatus::Draft, RequestStatus::UnderReview, RequestStatus::Merged, RequestStatus::Purchased];
+        [RequestStatus::Draft, RequestStatus::Submitted, RequestStatus::Merged, RequestStatus::Purchased];
+
+    #[test]
+    fn requester_can_edit_while_in_review_but_submits_only_drafts() {
+        let me = member(false);
+        let reviewer = member(false);
+        let reviewers = [reviewer_of(&reviewer)];
+        let draft = permissions(&me, &request(me.id, RequestStatus::Draft), &reviewers);
+        assert!(draft.can_edit && draft.can_submit);
+        // 申請/確認の間も直せる (直してほしいことはコメントで伝える)。申請し直す必要はない
+        let submitted = permissions(&me, &request(me.id, RequestStatus::Submitted), &reviewers);
+        assert!(submitted.can_edit && !submitted.can_submit);
+        for st in [RequestStatus::Approved, RequestStatus::Merged, RequestStatus::Purchased, RequestStatus::Closed] {
+            assert!(!permissions(&me, &request(me.id, st), &reviewers).can_edit, "{st:?}");
+        }
+    }
+
+    #[test]
+    fn reviewer_decides_while_submitted() {
+        let requester = member(false);
+        let reviewer = member(false);
+        let reviewers = [reviewer_of(&reviewer)];
+        let p = permissions(&reviewer, &request(requester.id, RequestStatus::Submitted), &reviewers);
+        assert!(p.can_approve && p.can_reject);
+        let approved = permissions(&reviewer, &request(requester.id, RequestStatus::Approved), &reviewers);
+        assert!(!approved.can_approve && approved.can_reject);
+        assert!(!permissions(&reviewer, &request(requester.id, RequestStatus::Draft), &reviewers).can_approve);
+    }
 
     #[test]
     fn requester_can_delete_own_request_in_any_status() {
@@ -1617,7 +1604,7 @@ mod tests {
         let assignee = member(false);
         let other = member(false);
         let reviewers = [reviewer_of(&reviewer)];
-        for st in [RequestStatus::UnderReview, RequestStatus::Approved, RequestStatus::Merged] {
+        for st in [RequestStatus::Submitted, RequestStatus::Approved, RequestStatus::Merged] {
             let r = PurchaseRequest { assignee_id: Some(assignee.id), ..request(requester.id, st) };
             for m in [&requester, &reviewer, &assignee] {
                 assert!(permissions(m, &r, &reviewers).can_assign, "{st:?}");

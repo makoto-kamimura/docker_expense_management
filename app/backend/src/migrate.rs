@@ -9,6 +9,7 @@ const SCHEMA_SQL: &str = r#"
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 DO $$ BEGIN
+    -- under_review と changes_needed は使っていない (submitted にまとめた。run() で移す)
     CREATE TYPE request_status AS ENUM (
         'draft', 'submitted', 'under_review', 'changes_needed',
         'approved', 'merged', 'purchased', 'closed');
@@ -26,6 +27,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 -- activity = やりたいこと (習い事・体験など)
 ALTER TYPE request_kind ADD VALUE IF NOT EXISTS 'activity';
 DO $$ BEGIN
+    -- changes_requested は使っていない (再確認の依頼をなくした。run() で pending に戻す)
     CREATE TYPE reviewer_decision AS ENUM ('pending', 'approved', 'changes_requested', 'rejected');
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN
@@ -343,7 +345,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     request_id UUID NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
     actor_id   UUID REFERENCES users(id) ON DELETE SET NULL,
-    kind       TEXT NOT NULL,           -- review_requested / resubmitted / reopened / changes_requested / approved / rejected / merged / assigned / purchased / reply_requested / replied
+    kind       TEXT NOT NULL,           -- review_requested / revised / reopened / approved / rejected / merged / assigned / purchased / reply_requested / replied (以前の resubmitted / changes_requested も残る)
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     read_at    TIMESTAMPTZ
 );
@@ -544,6 +546,14 @@ pub async fn run(db: &PgPool) -> anyhow::Result<()> {
         (&mut *tx).execute(LEGACY_CONVERT_SQL).await?;
         tx.commit().await?;
     }
+
+    // 「レビュー中」と「再確認の依頼」をなくし、「申請/確認」(submitted) にまとめた。
+    // 再確認を依頼していたレビュアーには、もう一度判定してもらう。一度移せば対象の行はなくなる
+    db.execute(
+        "UPDATE request_reviewers SET decision = 'pending', decided_at = NULL WHERE decision = 'changes_requested';
+         UPDATE purchase_requests SET status = 'submitted' WHERE status IN ('under_review', 'changes_needed');",
+    )
+    .await?;
 
     // 説明欄を追加する前からある家事に、初期セットと同じ名前なら初期の説明を入れる。
     // 一度埋めれば NULL は残らないので、管理者が後で消した説明を埋め直すことはない

@@ -27,9 +27,9 @@ export default function DashboardScreen() {
     ['自分の番', d.my_turn, filterTone('my_turn')],
     ['相手の番', d.their_turn, filterTone('their_turn')],
     ['稟議の数', d.total_requests, null],
-    ['レビュー待ち', d.waiting_for_review, filterTone('waiting')],
+    ['申請/確認', d.waiting_for_review, filterTone('waiting')],
     ['自分のレビュー待ち', d.waiting_for_my_review, filterTone('to_review')],
-    ['承認済み', d.approved, filterTone('approved')],
+    ['承認・マージ', d.approved, filterTone('approved')],
     ['完了', d.purchased, filterTone('purchased')],
   ];
 

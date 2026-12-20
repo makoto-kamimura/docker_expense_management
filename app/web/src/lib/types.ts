@@ -1,8 +1,6 @@
 export type RequestStatus =
   | 'draft'
   | 'submitted'
-  | 'under_review'
-  | 'changes_needed'
   | 'approved'
   | 'merged'
   | 'purchased'
@@ -14,7 +12,7 @@ export type RequestCategory =
  * 種類 (RequestType) はグループごとに作れ、どれかの型を土台にする */
 export type RequestKind = 'purchase' | 'outing' | 'activity';
 export const KINDS: RequestKind[] = ['purchase', 'outing', 'activity'];
-export type ReviewerDecision = 'pending' | 'approved' | 'changes_requested' | 'rejected';
+export type ReviewerDecision = 'pending' | 'approved' | 'rejected';
 export type AttachmentKind = 'evidence' | 'receipt';
 
 export interface Member {
@@ -217,7 +215,6 @@ export interface Permissions {
   can_edit: boolean;
   can_submit: boolean;
   can_approve: boolean;
-  can_request_changes: boolean;
   can_reject: boolean;
   can_merge: boolean;
   can_mark_purchased: boolean;
@@ -287,37 +284,35 @@ export interface Dashboard {
 // 表示ラベル (日本語)
 // ---------------------------------------------------------------------------
 
+/** 状態の表示名。起動時の「稟議の流れ」の図と同じ短い名前にそろえる */
 export const STATUS_LABEL: Record<RequestStatus, string> = {
   draft: '下書き',
-  submitted: 'レビュー待ち',
-  under_review: 'レビュー中',
-  changes_needed: '再確認の依頼あり',
-  approved: '承認済み',
-  merged: 'マージ済み',
-  purchased: '購入済み',
-  closed: 'クローズ',
+  submitted: '申請/確認',
+  approved: '承認',
+  merged: 'マージ',
+  purchased: '完了',
+  closed: '見送り',
 };
 
 /** 状態の説明 */
 export const STATUS_HINT: Record<RequestStatus, string> = {
   draft: 'グループにはまだ見えていません',
-  submitted: 'グループのレビューを待っています',
-  under_review: 'グループが確認しています',
-  changes_needed: '追加情報・内容の再確認が必要です',
+  submitted: 'レビュアーが確認しています。直してほしいことはコメントで届きます',
   approved: 'マージすると稟議成立です',
-  merged: '稟議が成立しました。購入できます',
+  merged: '稟議が成立しました。あとは実行するだけです',
   purchased: '完了しました',
-  closed: '却下または取り下げられました',
+  closed: '却下または取り下げで見送りました',
 };
 
-/** GitHub の PR 状態に対応させた表示グループ (色とアイコンに使う) */
-export type StatusGroup = 'draft' | 'open' | 'merged' | 'done' | 'closed';
+/**
+ * 状態の色とアイコンの組 (色は 灰 = 下書き / 緑 = 申請/確認 / 青 = 承認 / 紫 = マージ / 濃い紫 = 完了 / 赤 = 見送り)。
+ * 1 つの状態に 1 つの色を当て、色だけで今どこにいるかがわかるようにする
+ */
+export type StatusGroup = 'draft' | 'open' | 'approved' | 'merged' | 'done' | 'closed';
 export const STATUS_GROUP: Record<RequestStatus, StatusGroup> = {
   draft: 'draft',
   submitted: 'open',
-  under_review: 'open',
-  changes_needed: 'open',
-  approved: 'open',
+  approved: 'approved',
   merged: 'merged',
   purchased: 'done',
   closed: 'closed',
@@ -545,27 +540,28 @@ export function submitMissing(
 /** 見る人の立場 (申請者 / レビュアー / それ以外のメンバー) */
 export type ViewerRole = 'requester' | 'reviewer' | 'other';
 
-/** 再確認の依頼は、どちらがボールを持っているかがわかるように、見る人の立場で表示を変える */
-const CHANGES_NEEDED_LABEL: Record<ViewerRole, string> = {
-  requester: '確認依頼あり',
-  reviewer: '確認待ち',
-  other: '申請者の確認待ち',
-};
-const CHANGES_NEEDED_HINT: Record<ViewerRole, string> = {
-  requester: 'レビュアーから確認を依頼されています。内容を見直して再申請してください',
-  reviewer: '申請者が内容を確認しています',
-  other: '申請者が内容を確認しています',
-};
-
-/** 状態の表示名。viewer を渡すと、再確認の依頼を立場に合わせた名前にする */
-export function statusLabel(kind: RequestKind, status: RequestStatus, viewer?: ViewerRole): string {
-  if (status === 'changes_needed' && viewer) return CHANGES_NEEDED_LABEL[viewer];
-  return status === 'purchased' ? KIND_TEXT[kind].done : STATUS_LABEL[status];
+/** 状態の表示名。完了は種類 (買った・行ってきた・やった) によらず「完了」にそろえる */
+export function statusLabel(status: RequestStatus): string {
+  return STATUS_LABEL[status];
 }
 
-export function statusHint(status: RequestStatus, viewer?: ViewerRole): string {
-  if (status === 'changes_needed' && viewer) return CHANGES_NEEDED_HINT[viewer];
+export function statusHint(status: RequestStatus): string {
   return STATUS_HINT[status];
+}
+
+/**
+ * 今の状態から移る可能性のある状態 (だれが操作するかは問わない)。
+ * 承認・マージの稟議は、「承認したらしてほしいこと」があれば、済んでいないときに申請/確認へ戻せる
+ */
+export function nextStatuses(status: RequestStatus, hasApprovalTasks: boolean): RequestStatus[] {
+  switch (status) {
+    case 'draft': return ['submitted'];
+    case 'submitted': return ['approved', 'closed'];
+    case 'approved': return hasApprovalTasks ? ['merged', 'closed', 'submitted'] : ['merged', 'closed'];
+    case 'merged': return hasApprovalTasks ? ['purchased', 'closed', 'submitted'] : ['purchased', 'closed'];
+    case 'purchased': return [];
+    case 'closed': return ['submitted'];
+  }
 }
 
 /** マージされたあとに動く人 (担当者。いなければ申請者) */
@@ -582,7 +578,6 @@ export function viewerRole(d: Pick<RequestDetail, 'requester' | 'reviewers'>, me
 export const DECISION_LABEL: Record<ReviewerDecision, string> = {
   pending: '未レビュー',
   approved: '承認',
-  changes_requested: '再確認の依頼',
   rejected: '却下',
 };
 
@@ -591,15 +586,15 @@ export type FilterTone = 'yellow' | 'gray' | 'green' | 'orange' | 'pink' | 'purp
 
 /**
  * 一覧の段のタブ (並びはタブの順)。tone はタブの色で、状態のバッジと同じ色にそろえる
- * (レビュー待ち = 緑、承認済み = マージの紫、完了 = 青、クローズ = 赤)
+ * (申請/確認 = 緑、承認・マージ = 承認の青、完了 = 紫、見送り = 赤)
  */
 export const STATUS_FILTERS = [
-  { key: 'waiting', label: 'レビュー待ち', tone: 'green' },
+  { key: 'waiting', label: '申請/確認', tone: 'green' },
   { key: 'to_review', label: '自分のレビュー待ち', tone: 'orange' },
   { key: 'mine', label: '自分の申請', tone: 'pink' },
-  { key: 'approved', label: '承認済み', tone: 'purple' },
-  { key: 'purchased', label: '完了', tone: 'blue' },
-  { key: 'closed', label: 'クローズ', tone: 'red' },
+  { key: 'approved', label: '承認・マージ', tone: 'blue' },
+  { key: 'purchased', label: '完了', tone: 'purple' },
+  { key: 'closed', label: '見送り', tone: 'red' },
 ] as const satisfies readonly { key: string; label: string; tone: FilterTone }[];
 export type StatusFilterKey = (typeof STATUS_FILTERS)[number]['key'];
 /** 段のタブは、詳細の3段の流れ (申請 → 承認 → 実行) と同じ段に分けて並べる */
@@ -788,8 +783,10 @@ export function labelTextColor(color: string): string {
 
 export type NotificationKind =
   | 'review_requested'
-  | 'resubmitted'
+  | 'revised'
   | 'reopened'
+  /** 再確認の依頼をなくす前の通知 (一覧に残っているもの) */
+  | 'resubmitted'
   | 'changes_requested'
   | 'approved'
   | 'rejected'
