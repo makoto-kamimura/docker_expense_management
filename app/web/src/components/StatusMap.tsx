@@ -8,7 +8,7 @@ const ALL: RequestStatus[] = ['draft', 'submitted', 'approved', 'merged', 'purch
 
 /**
  * 稟議の詳細の「稟議の流れ」の図。今の状態に「今ここ」を付け、次に移れる状態と道だけを濃く、ほかを薄く描く。
- * 箱を押すと、その状態が入る段 (申請 → 承認 → 実行) のやり取りに切り替える。選んでいる段の箱の後ろには帯を敷き、
+ * 箱を押すと、その状態が入る段 (申請 → 承認 → 実行) のやり取りに切り替える。今の段以外を見ているときは、その段の箱の後ろに帯を敷き、
  * 図の下にその段で動く人を出す。今の段へのリンクはクエリなしにして、操作のあとも今の段についていく
  */
 export default function StatusMap({ d, meId, selected }: { d: RequestDetail; meId: string; selected: FlowPhase }) {
@@ -28,7 +28,8 @@ export default function StatusMap({ d, meId, selected }: { d: RequestDetail; meI
     href[s] = linkTo(ph);
     title[s] = `${STATUS_LABEL[s]}：${FLOW_PHASES.indexOf(ph) + 1}. ${st.title}のやり取りを見る`;
   }
-  const nav: FlowNav = { href, title, band: PHASE_STATUSES[selected] };
+  // 選んでいる段の帯は、今の段と違う段を見ているときだけ敷く (今の段は「今ここ」で分かるので、枠と札に重ねない)
+  const nav: FlowNav = { href, title, band: selected === live ? undefined : PHASE_STATUSES[selected] };
   const mine = step.state === 'current' && d.my_turn && step.people.some((p) => p.id === meId);
 
   return (

@@ -233,7 +233,8 @@ function Band({ nodes, statuses, pad }: { nodes: NodeSpec[]; statuses?: RequestS
   const y = Math.min(...picked.map((n) => n.y)) - pad;
   const w = Math.max(...picked.map((n) => n.x + n.w)) + pad - x;
   const h = Math.max(...picked.map((n) => n.y + n.h)) + pad - y;
-  return <rect x={x} y={y} width={w} height={h} rx={22} style={{ fill: 'var(--accent-subtle)', stroke: 'var(--accent-border)' }} strokeWidth={2} strokeDasharray="6 5" />;
+  // 枠線は引かない (箱に入る矢印や点線と重ならないように、塗りだけにする)
+  return <rect x={x} y={y} width={w} height={h} rx={18} style={{ fill: 'var(--accent-subtle)' }} />;
 }
 
 /** 図と、箱の上に重ねるリンク。リンクの位置は viewBox に対する割合で決める (図の大きさが変わってもずれない) */
@@ -298,7 +299,7 @@ export function WideDiagram({ focus, nav, className = 'flow-guide-wide' }: { foc
   return (
     <Frame className={className} width={1000} height={height} nodes={all} focus={focus} nav={nav}>
       <Markers id={id} />
-      <Band nodes={all} statuses={nav?.band} pad={14} />
+      <Band nodes={all} statuses={nav?.band} pad={10} />
       <g opacity={lineOpacity(focus, nav)}>
         {lefts.slice(0, -1).map((x, i) => (
           <Line key={x} points={[[x + 112, 248], [lefts[i + 1] - 4, 248]]} ink="gray" head marker={id} />
@@ -342,7 +343,7 @@ export function NarrowDiagram({ focus, nav, className = 'flow-guide-narrow' }: {
   return (
     <Frame className={className} width={358} height={496} nodes={all} focus={focus} nav={nav}>
       <Markers id={id} />
-      <Band nodes={all} statuses={nav?.band} pad={10} />
+      <Band nodes={all} statuses={nav?.band} pad={6} />
       <g opacity={lineOpacity(focus, nav)}>
         {tops.slice(0, -1).map((y, i) => (
           <Line key={y} points={[[114, y + 52], [114, tops[i + 1] - 4]]} ink="gray" head marker={id} />
@@ -363,14 +364,14 @@ export function NarrowDiagram({ focus, nav, className = 'flow-guide-narrow' }: {
       )}
       {back && cur !== undefined && (
         <>
-          <Line points={[[196, tops[cur] + 46], [276, tops[cur] + 46], [276, 140], [192, 140]]} ink="fg" dashed head bold marker={id} />
-          <text x={284} y={(tops[cur] + 46 + 140) / 2} dominantBaseline="central" style={BOLD_LABEL_STYLE}>戻す</text>
+          <Line points={[[196, tops[cur] + 46], [286, tops[cur] + 46], [286, 140], [192, 140]]} ink="fg" dashed head bold marker={id} />
+          <text x={294} y={(tops[cur] + 46 + 140) / 2} dominantBaseline="central" style={BOLD_LABEL_STYLE}>戻す</text>
         </>
       )}
       {all.map((n) => <Node key={n.status} n={n} emphasis={emphasisOf(n.status, focus, nav)} count={nav?.counts?.[n.status]} />)}
       {/* 「今ここ」は、見送りなら箱の上、ほかは箱の右に置く */}
       {focus && focus.current === 'closed' && <HerePill cx={294} cy={408} />}
-      {focus && cur !== undefined && <HerePill cx={232} cy={tops[cur] + 22} />}
+      {focus && cur !== undefined && <HerePill cx={230} cy={tops[cur] + 22} />}
     </Frame>
   );
 }
