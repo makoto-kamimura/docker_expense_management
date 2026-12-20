@@ -132,13 +132,14 @@ function Node({ x, y, w, h, label, mark, t, emphasis, count, onPress, a11y, on }
 function Band({ statuses }: { statuses?: RequestStatus[] }) {
   const rows = MAIN.map((m, i) => ({ ...m, top: TOPS[i] })).filter((m) => statuses?.includes(m.status));
   if (rows.length === 0) return null;
-  const top = Math.min(...rows.map((r) => r.top)) - 8;
-  const bottom = Math.max(...rows.map((r) => r.top)) + NODE.h + 8;
+  const top = Math.min(...rows.map((r) => r.top)) - 6;
+  const bottom = Math.max(...rows.map((r) => r.top)) + NODE.h + 6;
+  // 枠線は引かない (箱に入る矢印や点線と重ならないように、塗りだけにする)
   return (
     <View
       style={{
-        position: 'absolute', left: NODE.x - 10, top, width: NODE.w + 20, height: bottom - top, borderRadius: 18,
-        backgroundColor: C.accentSubtle, borderWidth: 2, borderColor: C.accent, borderStyle: 'dashed',
+        position: 'absolute', left: NODE.x - 6, top, width: NODE.w + 12, height: bottom - top, borderRadius: 16,
+        backgroundColor: C.accentSubtle,
       }}
     />
   );
@@ -279,11 +280,11 @@ export function Diagram({ focus, nav, scale = 1 }: { focus?: FlowFocus; nav?: Fl
       {focus?.current === 'closed' && reopen(ink, 3.5, 1.4)}
       {back && (
         <>
-          <Dash x={174} y={TOPS[cur] + 40} len={74} color={ink} t={3.5} />
-          <Dash x={248} y={TOPS[1] + 30} len={TOPS[cur] + 40 - TOPS[1] - 30} vertical color={ink} t={3.5} />
-          <Dash x={180} y={TOPS[1] + 30} len={68} color={ink} t={3.5} />
+          <Dash x={174} y={TOPS[cur] + 40} len={82} color={ink} t={3.5} />
+          <Dash x={256} y={TOPS[1] + 30} len={TOPS[cur] + 40 - TOPS[1] - 30} vertical color={ink} t={3.5} />
+          <Dash x={180} y={TOPS[1] + 30} len={76} color={ink} t={3.5} />
           <Head x={NODE.x + NODE.w + 1} y={TOPS[1] + 30} dir="left" color={ink} k={1.4} />
-          <Text style={{ position: 'absolute', right: W - 242, top: (TOPS[1] + 30 + TOPS[cur] + 40) / 2 - 9, color: ink, fontSize: 13, fontWeight: '700' }}>戻す</Text>
+          <Text style={{ position: 'absolute', right: W - 250, top: (TOPS[1] + 30 + TOPS[cur] + 40) / 2 - 9, color: ink, fontSize: 13, fontWeight: '700' }}>戻す</Text>
         </>
       )}
       {MAIN.map((m, i) => (
@@ -316,7 +317,7 @@ export function Diagram({ focus, nav, scale = 1 }: { focus?: FlowFocus; nav?: Fl
       />
       {/* 「今ここ」は、見送りなら箱の上、ほかは箱の右に置く */}
       {focus?.current === 'closed' && <HerePill x={CLOSED.x + (CLOSED.w - 60) / 2} y={CLOSED.y - 30} />}
-      {cur >= 0 && <HerePill x={NODE.x + NODE.w + 10} y={TOPS[cur] + 6} />}
+      {cur >= 0 && <HerePill x={NODE.x + NODE.w + 8} y={TOPS[cur] + 6} />}
     </View>
   );
 }
@@ -333,7 +334,9 @@ export function StatusMap({ d, meId, selected, onSelect }: { d: RequestDetail; m
   const focus: FlowFocus = { current: r.status, next: nextStatuses(r.status, !!r.approval_tasks?.trim()) };
   const steps = flowSteps(d);
   const step = steps.find((x) => x.phase === selected)!;
-  const nav: FlowNav = { onPress: {}, label: {}, band: PHASE_STATUSES[selected] };
+  // 今の段は「今ここ」で分かるので、帯は今の段と違う段を見ているときだけ敷く (枠と札に重ねない)
+  const live = currentPhase(r);
+  const nav: FlowNav = { onPress: {}, label: {}, band: selected === live ? undefined : PHASE_STATUSES[selected] };
   for (const st of ALL) {
     const ph = phaseOfStatus(st, r);
     if (!ph) continue;
@@ -341,8 +344,6 @@ export function StatusMap({ d, meId, selected, onSelect }: { d: RequestDetail; m
     nav.label[st] = `${statusLabel(st)}：${FLOW_PHASES.indexOf(ph) + 1}. ${steps.find((x) => x.phase === ph)!.title}の中身を見る`;
   }
   const mine = step.state === 'current' && d.my_turn && step.people.some((p) => p.id === meId);
-  // 今の段は currentPhase。見出しの「今は」の横にも出す
-  const live = currentPhase(r);
   return (
     <View style={s.card}>
       <View style={[s.cardHead, { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }]}>
