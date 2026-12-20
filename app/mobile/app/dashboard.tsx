@@ -3,9 +3,9 @@ import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { apiFetch } from '@/api';
 import { money } from '@/format';
-import { C, Card, s, toneColor } from '@/components/ui';
+import { C, Card, s } from '@/components/ui';
 import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
-import { filterTone, type ChoresResp, type Dashboard, type FilterTone, type RequestCounts } from '@/types';
+import { type ChoresResp, type Dashboard, type RequestCounts } from '@/types';
 import { FlowFilter } from '@/components/FlowDiagram';
 import { LabelChip } from '@/components/Labels';
 import { useTheme } from '@/theme';
@@ -25,39 +25,14 @@ export default function DashboardScreen() {
   const me = chores.me;
   const choreMax = Math.max(1, ...me.by_chore.map((c) => c.days));
   const max = Math.max(1, ...d.by_label.map((c) => c.total));
-  // 件数カードの色は、一覧の番の絞り込みと同じ (稟議の数は色なし)。状態ごとの件数は下の流れの図に出す
-  const stats: [string, number, FilterTone | null][] = [
-    ['自分の番', d.my_turn, filterTone('my_turn')],
-    ['相手の番', d.their_turn, filterTone('their_turn')],
-    ['稟議の数', d.total_requests, null],
-    ['自分のレビュー待ち', d.waiting_for_my_review, filterTone('to_review')],
-  ];
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: 12 }}>
-      {/* 稟議の件数は横一列 (横にスクロール) */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -12, marginBottom: 12 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
-        {stats.map(([k, v, tone]) => (
-          <View
-            key={k}
-            style={{
-              width: 116, backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8, padding: 12,
-              ...(tone && { borderLeftWidth: 3, borderLeftColor: toneColor(tone) }),
-            }}
-          >
-            <Text style={[s.muted, { fontWeight: '600', fontSize: 12 }]}>
-              {tone && <Text style={{ color: toneColor(tone) }}>● </Text>}
-              {k}
-            </Text>
-            <Text style={{ fontSize: 22, fontWeight: '600', color: C.fg }}>{v}</Text>
-          </View>
-        ))}
-      </ScrollView>
       <Card title="稟議の流れ" ja="箱を押すと、その状態の稟議を見られます">
         <FlowFilter
           counts={counts?.status ?? null}
           picked={null}
-          onPick={(st) => st && router.push({ pathname: '/requests', params: { filter: st, turn: 'all' } })}
+          onPick={(st) => st && router.push({ pathname: '/requests', params: { filter: st } })}
         />
       </Card>
       <Card

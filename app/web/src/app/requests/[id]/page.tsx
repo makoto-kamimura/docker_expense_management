@@ -290,7 +290,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
           </div>
           <div className="side-section">
             <h3>種類</h3>
-            <Link href={r.type_id ? `/requests?turn=all&type=${r.type_id}` : '/requests?turn=all'} className="label label-outing">{type.icon} {type.name}</Link>
+            <span className="label label-outing">{type.icon} {type.name}</span>
           </div>
           <div className="side-section">
             <h3 className="side-head">
@@ -300,7 +300,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
               )}
             </h3>
             <div className="label-list">
-              {d.labels.map((l) => <LabelChip key={l.id} label={l} href={`/requests?turn=all&label=${l.id}`} />)}
+              {d.labels.map((l) => <LabelChip key={l.id} label={l} href={`/requests?label=${l.id}`} />)}
               {d.labels.length === 0 && <span className="muted">なし</span>}
             </div>
           </div>
