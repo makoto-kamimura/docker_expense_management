@@ -132,11 +132,19 @@ pub async fn log_activity<'e, E: PgExecutor<'e>>(
 
 /// コメントを残し、書いた人宛ての返事のお願い (まだ返事をしていないもの) を返事済みにする。
 /// コメントの ID と、返事を受け取る人 (お願いした人) を返す
-async fn add_comment(conn: &mut PgConnection, request_id: Uuid, user_id: Uuid, body: &str) -> ApiResult<(Uuid, Vec<Uuid>)> {
-    let (id,): (Uuid,) = sqlx::query_as("INSERT INTO comments (request_id, user_id, body) VALUES ($1, $2, $3) RETURNING id")
-        .bind(request_id)
-        .bind(user_id)
-        .bind(body)
+async fn add_comment(
+    conn: &mut PgConnection,
+    request_id: Uuid,
+    user_id: Uuid,
+    body: &str,
+    via: Option<&str>,
+) -> ApiResult<(Uuid, Vec<Uuid>)> {
+    let (id,): (Uuid,) =
+        sqlx::query_as("INSERT INTO comments (request_id, user_id, body, via) VALUES ($1, $2, $3, $4) RETURNING id")
+            .bind(request_id)
+            .bind(user_id)
+            .bind(body)
+            .bind(via)
         .fetch_one(&mut *conn)
         .await?;
     let askers: Vec<(Option<Uuid>,)> = sqlx::query_as(
@@ -161,9 +169,9 @@ fn user_ref(id: Option<Uuid>, name: Option<String>, avatar_url: Option<String>) 
 }
 
 async fn timeline(state: &AppState, request_id: Uuid) -> ApiResult<Vec<TimelineEntry>> {
-    type Row = (Uuid, String, chrono::DateTime<chrono::Utc>, Option<Uuid>, Option<String>, Option<String>);
+    type Row = (Uuid, String, chrono::DateTime<chrono::Utc>, Option<Uuid>, Option<String>, Option<String>, Option<String>);
     let comments: Vec<Row> = sqlx::query_as(
-        "SELECT c.id, c.body, c.created_at, u.id, u.name, u.avatar_url
+        "SELECT c.id, c.body, c.created_at, u.id, u.name, u.avatar_url, c.via
            FROM comments c LEFT JOIN users u ON u.id = c.user_id
           WHERE c.request_id = $1",
     )
@@ -196,11 +204,12 @@ async fn timeline(state: &AppState, request_id: Uuid) -> ApiResult<Vec<TimelineE
 
     let mut entries: Vec<TimelineEntry> = comments
         .into_iter()
-        .map(|(id, body, created_at, uid, name, avatar)| TimelineEntry::Comment {
+        .map(|(id, body, created_at, uid, name, avatar, via)| TimelineEntry::Comment {
             id,
             user: user_ref(uid, name, avatar),
             body,
             asked: asked.remove(&id).unwrap_or_default(),
+            via,
             created_at,
         })
         .chain(events.into_iter().map(|(id, action, metadata, created_at, uid, name, avatar)| {
@@ -253,7 +262,7 @@ async fn pending_replies(state: &AppState, request_id: Uuid) -> ApiResult<Vec<Pe
         .collect())
 }
 
-async fn build_detail(state: &AppState, me: &Member, request: PurchaseRequest) -> ApiResult<RequestDetail> {
+pub(crate) async fn build_detail(state: &AppState, me: &Member, request: PurchaseRequest) -> ApiResult<RequestDetail> {
     let id = request.id;
     let reviewers = reviewers_of(state, id).await?;
     let (family_name,): (String,) = sqlx::query_as("SELECT name FROM families WHERE id = $1")
@@ -366,6 +375,11 @@ pub async fn list(
     AuthUser(me): AuthUser,
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Vec<RequestListItem>>> {
+    Ok(Json(list_items(&state, &me, &q).await?))
+}
+
+/// 一覧の本体 (画面の API と MCP の list_requests で共通)
+pub async fn list_items(state: &AppState, me: &Member, q: &ListQuery) -> ApiResult<Vec<RequestListItem>> {
     let mut b = sqlx::QueryBuilder::<sqlx::Postgres>::new(
         "SELECT r.*, u.name AS requester_name,
                 ARRAY(SELECT u2.name FROM request_reviewers rr JOIN users u2 ON u2.id = rr.user_id
@@ -395,20 +409,20 @@ pub async fn list(
     b.push_bind(me.id).push(") ORDER BY p.created_at LIMIT ").push(LINKED_CHILDREN_LIMIT.to_string());
     b.push(") x), '[]'::json) AS children, (SELECT COUNT(*) FROM purchase_requests p WHERE p.parent_id = r.id AND (p.status <> 'draft' OR p.requester_id = ");
     b.push_bind(me.id).push(")) AS children_count, ");
-    push_filter(&mut b, &me, MY_TURN);
+    push_filter(&mut b, me, MY_TURN);
     b.push(" AS my_turn, ");
-    push_filter(&mut b, &me, ASKED_TO_REPLY);
+    push_filter(&mut b, me, ASKED_TO_REPLY);
     b.push(" AS asked_to_reply, ");
-    push_filter(&mut b, &me, VIEWER_ROLE);
+    push_filter(&mut b, me, VIEWER_ROLE);
     b.push(
         " AS viewer_role
            FROM purchase_requests r JOIN users u ON u.id = r.requester_id
           WHERE r.family_id = ",
     );
-    push_scope(&mut b, &me, &q);
-    let (status, turn) = conditions(&q)?;
+    push_scope(&mut b, me, q);
+    let (status, turn) = conditions(q)?;
     b.push(" AND ");
-    push_all(&mut b, &me, &[status, turn]);
+    push_all(&mut b, me, &[status, turn]);
     // 進行中 → 承認済み → 完了 → クローズの順。同じ段階の中は自分の番を先に、更新が新しい順
     b.push(
         " ORDER BY CASE WHEN r.status IN ('approved', 'merged') THEN 1
@@ -416,7 +430,7 @@ pub async fn list(
                         WHEN r.status = 'closed' THEN 3
                         ELSE 0 END, my_turn DESC, r.updated_at DESC",
     );
-    Ok(Json(b.build_query_as().fetch_all(&state.db).await?))
+    Ok(b.build_query_as().fetch_all(&state.db).await?)
 }
 
 /// 自分宛ての返事のお願いで、まだ返事をしていないものがある
@@ -551,27 +565,32 @@ pub async fn counts(
     AuthUser(me): AuthUser,
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<RequestCounts>> {
-    let (status, turn) = conditions(&q)?;
+    Ok(Json(count_items(&state, &me, &q).await?))
+}
+
+/// タブの件数の本体 (画面の API と MCP の get_my_turn で共通)
+pub async fn count_items(state: &AppState, me: &Member, q: &ListQuery) -> ApiResult<RequestCounts> {
+    let (status, turn) = conditions(q)?;
     let mut b = sqlx::QueryBuilder::<sqlx::Postgres>::new("SELECT COUNT(*) FILTER (WHERE ");
-    push_all(&mut b, &me, &[turn]);
+    push_all(&mut b, me, &[turn]);
     for (_, cond) in STATUSES {
         b.push("), COUNT(*) FILTER (WHERE ");
-        push_all(&mut b, &me, &[Some(cond), turn]);
+        push_all(&mut b, me, &[Some(cond), turn]);
     }
     b.push("), COUNT(*) FILTER (WHERE ");
-    push_all(&mut b, &me, &[status]);
+    push_all(&mut b, me, &[status]);
     for (_, cond) in TURNS {
         b.push("), COUNT(*) FILTER (WHERE ");
-        push_all(&mut b, &me, &[status, Some(cond)]);
+        push_all(&mut b, me, &[status, Some(cond)]);
     }
     b.push(") FROM purchase_requests r WHERE r.family_id = ");
-    push_scope(&mut b, &me, &q);
+    push_scope(&mut b, me, q);
     let (all, draft, submitted, approved, merged, purchased, closed, turn_all, my_turn, their_turn, mine, to_review) =
         b.build_query_as().fetch_one(&state.db).await?;
-    Ok(Json(RequestCounts {
+    Ok(RequestCounts {
         status: StatusCounts { all, draft, submitted, approved, merged, purchased, closed },
         turn: TurnCounts { all: turn_all, my_turn, their_turn, mine, to_review },
-    }))
+    })
 }
 
 /// ダッシュボード用: 自分の番 / 相手の番の件数 (絞り込みなし)
@@ -612,8 +631,15 @@ pub async fn get_one(
 pub async fn create(
     State(state): State<AppState>,
     AuthUser(me): AuthUser,
-    Json(mut input): Json<RequestInput>,
+    Json(input): Json<RequestInput>,
 ) -> ApiResult<Json<RequestDetail>> {
+    let id = create_request(&state, &me, input, None).await?;
+    detail_json(&state, &me, id).await
+}
+
+/// 稟議を下書きで作る (画面の API と MCP の create_request_draft で共通)。
+/// `via` は操作の経路 (`Some("mcp")` なら AI アシスタントから)。作成のアクティビティの metadata に残す
+pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInput, via: Option<&str>) -> ApiResult<Uuid> {
     if !me.can_request {
         return Err(ApiError::Forbidden);
     }
@@ -623,14 +649,14 @@ pub async fn create(
     validate_input(&input)?;
     // 分岐元は同じ家族で見える稟議に限る (他の家族・他人の下書きは 404)
     let parent = match input.parent_id {
-        Some(pid) => Some(load_request(&state, &me, pid).await?),
+        Some(pid) => Some(load_request(state, me, pid).await?),
         None => None,
     };
     let (currency,): (String,) = sqlx::query_as("SELECT currency FROM families WHERE id = $1")
         .bind(me.family_id)
         .fetch_one(&state.db)
         .await?;
-    let assignee = resolve_assignee(&state.db, &me, me.id, input.assignee_id.flatten()).await?;
+    let assignee = resolve_assignee(&state.db, me, me.id, input.assignee_id.flatten()).await?;
 
     let mut tx = state.db.begin().await?;
     let (id,): (Uuid,) = sqlx::query_as(
@@ -659,30 +685,44 @@ pub async fn create(
     .bind(assignee)
     .fetch_one(&mut *tx)
     .await?;
-    replace_reviewers(&mut tx, &me, id, &input.reviewer_ids).await?;
+    replace_reviewers(&mut tx, me, id, &input.reviewer_ids).await?;
     if let Some(label_ids) = &input.label_ids {
         replace_labels(&mut tx, me.family_id, id, label_ids).await?;
     }
     replace_alternatives(&mut tx, id, &input.alternatives).await?;
-    let meta = match &parent {
+    let mut meta = match &parent {
         Some(p) => json!({ "parent_id": p.id, "parent_title": p.title }),
         None => json!({}),
     };
+    with_via(&mut meta, via);
     log_activity(&mut *tx, id, me.id, "created", meta).await?;
     tx.commit().await?;
-    previews::ensure(&state, preview_urls(&input));
-    detail_json(&state, &me, id).await
+    previews::ensure(state, preview_urls(&input));
+    Ok(id)
+}
+
+/// アクティビティの metadata に、操作の経路 (`via`) を足す
+fn with_via(meta: &mut Value, via: Option<&str>) {
+    if let (Some(via), Some(obj)) = (via, meta.as_object_mut()) {
+        obj.insert("via".into(), json!(via));
+    }
 }
 
 pub async fn update(
     State(state): State<AppState>,
     AuthUser(me): AuthUser,
     Path(id): Path<Uuid>,
-    Json(mut input): Json<RequestInput>,
+    Json(input): Json<RequestInput>,
 ) -> ApiResult<Json<RequestDetail>> {
-    let old = load_request(&state, &me, id).await?;
-    let reviewers = reviewers_of(&state, id).await?;
-    if !permissions(&me, &old, &reviewers).can_edit {
+    update_request(&state, &me, id, input, None).await?;
+    detail_json(&state, &me, id).await
+}
+
+/// 稟議を直す (画面の API と MCP の update_request_draft で共通)。`via` は変更のアクティビティの metadata に残す
+pub async fn update_request(state: &AppState, me: &Member, id: Uuid, mut input: RequestInput, via: Option<&str>) -> ApiResult<()> {
+    let old = load_request(state, me, id).await?;
+    let reviewers = reviewers_of(state, id).await?;
+    if !permissions(me, &old, &reviewers).can_edit {
         return Err(deny(old.requester_id == me.id));
     }
     // 申請/確認の間に直すときは、判定する人がいなくならないようにする
@@ -699,7 +739,7 @@ pub async fn update(
     };
     // 担当者は、送られたときだけ変える (送られなければ今のまま)
     let assignee = match input.assignee_id {
-        Some(v) => resolve_assignee(&state.db, &me, old.requester_id, v).await?,
+        Some(v) => resolve_assignee(&state.db, me, old.requester_id, v).await?,
         None => old.assignee_id,
     };
 
@@ -796,10 +836,10 @@ pub async fn update(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    replace_reviewers(&mut tx, &me, id, &input.reviewer_ids).await?;
+    replace_reviewers(&mut tx, me, id, &input.reviewer_ids).await?;
     replace_alternatives(&mut tx, id, &input.alternatives).await?;
     if let Some(label_ids) = &input.label_ids {
-        let before: Vec<String> = labels_of(&state, id).await?.into_iter().map(|l| l.name).collect();
+        let before: Vec<String> = labels_of(state, id).await?.into_iter().map(|l| l.name).collect();
         let (added, removed) = replace_labels(&mut tx, me.family_id, id, label_ids).await?;
         if !added.is_empty() || !removed.is_empty() {
             let mut after: Vec<String> = before.iter().filter(|n| !removed.contains(n)).cloned().chain(added).collect();
@@ -811,7 +851,9 @@ pub async fn update(
     // Draft 中の編集は記録しない (まだ誰も見ていないため)
     let mut sent = Vec::new();
     if !changed.is_empty() && old.status != RequestStatus::Draft {
-        log_activity(&mut *tx, id, me.id, "updated", json!({ "fields": changed, "changes": changes })).await?;
+        let mut meta = json!({ "fields": changed, "changes": changes });
+        with_via(&mut meta, via);
+        log_activity(&mut *tx, id, me.id, "updated", meta).await?;
         // 申請/確認の間に直したら、レビュアーに知らせる (直してほしいことはコメントで伝えてもらう)
         if old.status == RequestStatus::Submitted {
             sent = notify(&mut tx, id, me.id, Notify::Revised, &parties(&old, &input.reviewer_ids)).await?;
@@ -824,9 +866,9 @@ pub async fn update(
         }
     }
     tx.commit().await?;
-    push::deliver(&state, sent);
-    previews::ensure(&state, preview_urls(&input));
-    detail_json(&state, &me, id).await
+    push::deliver(state, sent);
+    previews::ensure(state, preview_urls(&input));
+    Ok(())
 }
 
 /// 担当者 (マージされたあとに動く人) を変える。申請者・レビュアー・担当者が、完了・クローズ以外で変えられる
@@ -1043,7 +1085,7 @@ async fn review(state: &AppState, me: &Member, id: Uuid, kind: Review, input: Ac
     .await?;
     log_activity(&mut *tx, id, me.id, action, json!({})).await?;
     if let Some(body) = &comment {
-        add_comment(&mut tx, id, me.id, body).await?;
+        add_comment(&mut tx, id, me.id, body, None).await?;
     }
     let sent = notify(&mut tx, id, me.id, notice, &parties(&req, &reviewer_ids(&reviewers))).await?;
     tx.commit().await?;
@@ -1157,7 +1199,7 @@ pub async fn close(
     .await?;
     log_activity(&mut *tx, id, me.id, "withdrawn", json!({})).await?;
     if let Some(body) = &comment {
-        add_comment(&mut tx, id, me.id, body).await?;
+        add_comment(&mut tx, id, me.id, body, None).await?;
     }
     tx.commit().await?;
     detail_json(&state, &me, id).await
@@ -1206,7 +1248,7 @@ pub async fn reopen(
         .await?;
     log_activity(&mut *tx, id, me.id, "reopened", meta).await?;
     if let Some(body) = &comment {
-        add_comment(&mut tx, id, me.id, body).await?;
+        add_comment(&mut tx, id, me.id, body, None).await?;
     }
     let sent = notify(&mut tx, id, me.id, Notify::Reopened, &parties(&req, &reviewer_ids(&reviewers))).await?;
     tx.commit().await?;
@@ -1220,18 +1262,31 @@ pub async fn comment(
     Path(id): Path<Uuid>,
     Json(input): Json<CommentInput>,
 ) -> ApiResult<Json<RequestDetail>> {
-    let req = load_request(&state, &me, id).await?;
-    let reviewers = reviewers_of(&state, id).await?;
-    if !permissions(&me, &req, &reviewers).can_comment {
+    post_comment(&state, &me, id, &input.body, &input.ask_ids, None).await?;
+    detail_json(&state, &me, id).await
+}
+
+/// コメントする (画面の API と MCP の add_comment で共通)。`via` は comments.via に残す。コメントの ID を返す
+pub async fn post_comment(
+    state: &AppState,
+    me: &Member,
+    id: Uuid,
+    body: &str,
+    ask_ids: &[Uuid],
+    via: Option<&str>,
+) -> ApiResult<Uuid> {
+    let req = load_request(state, me, id).await?;
+    let reviewers = reviewers_of(state, id).await?;
+    if !permissions(me, &req, &reviewers).can_comment {
         return Err(ApiError::Forbidden);
     }
-    let body = input.body.trim();
+    let body = body.trim();
     if body.is_empty() {
         return Err(ApiError::BadRequest("コメントを入力してください".into()));
     }
     check_text_len(body, "コメント")?;
     // 返事をお願いする相手は、自分以外のグループのメンバー。下書きはほかの人に見えないのでお願いできない
-    let mut ask_ids = input.ask_ids.clone();
+    let mut ask_ids = ask_ids.to_vec();
     ask_ids.retain(|uid| *uid != me.id);
     ask_ids.sort();
     ask_ids.dedup();
@@ -1250,7 +1305,7 @@ pub async fn comment(
         }
     }
     let mut tx = state.db.begin().await?;
-    let (comment_id, askers) = add_comment(&mut tx, id, me.id, body).await?;
+    let (comment_id, askers) = add_comment(&mut tx, id, me.id, body, via).await?;
     sqlx::query("INSERT INTO reply_requests (request_id, comment_id, user_id) SELECT $1, $2, UNNEST($3::uuid[])")
         .bind(id)
         .bind(comment_id)
@@ -1262,8 +1317,8 @@ pub async fn comment(
     let replied: Vec<Uuid> = askers.into_iter().filter(|uid| !ask_ids.contains(uid)).collect();
     sent.extend(notify_users(&mut tx, id, me.id, Notify::Replied, &replied).await?);
     tx.commit().await?;
-    push::deliver(&state, sent);
-    detail_json(&state, &me, id).await
+    push::deliver(state, sent);
+    Ok(comment_id)
 }
 
 // ---------------------------------------------------------------------------

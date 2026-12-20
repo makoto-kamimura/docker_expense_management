@@ -487,6 +487,7 @@ function TimelineList({ entries, kind }: { entries: TimelineEntry[]; kind: Reque
             <View style={{ flex: 1, backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8 }}>
               <Text style={{ backgroundColor: C.bg, padding: 8, fontSize: 13 }}>
                 <Text style={{ fontWeight: '700' }}>{e.user?.name ?? '退会したメンバー'}</Text> <Text style={s.muted}>{timeAgo(e.created_at)}にコメント</Text>
+                {e.via === 'mcp' && <Text style={[s.muted, { fontWeight: '700' }]}>  ・AI</Text>}
               </Text>
               <View style={{ padding: 10 }}><Markdown fontSize={14}>{e.body}</Markdown></View>
               <AskLine asked={e.asked ?? []} />
@@ -494,7 +495,7 @@ function TimelineList({ entries, kind }: { entries: TimelineEntry[]; kind: Reque
           </View>
         ) : (
           <Text key={e.id} style={[s.muted, { marginLeft: 36, marginBottom: 8 }]}>
-            • {describeEvent(e, kind)}（{timeAgo(e.created_at)}）
+            • {describeEvent(e, kind)}{e.metadata?.via === 'mcp' ? '（AI）' : ''}（{timeAgo(e.created_at)}）
           </Text>
         ),
       )}

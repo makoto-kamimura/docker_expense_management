@@ -134,7 +134,7 @@ pub async fn name_of(db: &PgPool, id: Option<Uuid>) -> ApiResult<Option<String>>
     Ok(row.map(|r| r.0))
 }
 
-async fn family_types(state: &AppState, family_id: Uuid) -> ApiResult<Vec<RequestType>> {
+pub(crate) async fn family_types(state: &AppState, family_id: Uuid) -> ApiResult<Vec<RequestType>> {
     Ok(sqlx::query_as(
         "SELECT t.id, t.name, t.icon, t.base, t.hidden,
                 (SELECT COUNT(*) FROM purchase_requests r WHERE r.type_id = t.id) AS request_count

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { apiFetch } from '@/api';
 import { Button, C, Card, s } from '@/components/ui';
 import type { Me } from '@/types';
 import { useTheme } from '@/theme';
 import { signInWithSso } from '@/ssoAuth';
+import McpSection from '@/components/McpSection';
 
 /** アカウント: 自分の表示名を変える。SSO の連携・解除 */
 export default function AccountScreen() {
@@ -108,7 +109,7 @@ export default function AccountScreen() {
   };
 
   return (
-    <View style={[s.screen, { padding: 12 }]}>
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: 12, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
       <Card title="表示名" ja="稟議・レビュアー・コメントなどに表示される名前">
         <TextInput style={s.input} value={name} onChangeText={setName} maxLength={50} autoFocus accessibilityLabel="表示名" />
         <Text style={[s.muted, { marginTop: 6 }]}>{me.email}</Text>
@@ -145,7 +146,8 @@ export default function AccountScreen() {
           </Card>
         </View>
       )}
-    </View>
+      <McpSection />
+    </ScrollView>
   );
 }
 

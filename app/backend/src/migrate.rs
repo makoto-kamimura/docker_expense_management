@@ -404,6 +404,52 @@ CREATE TABLE IF NOT EXISTS oauth_flows (
 );
 CREATE INDEX IF NOT EXISTS oauth_flows_expires_idx ON oauth_flows (expires_at);
 
+-- MCP サーバー (AI アシスタントから、利用者本人の権限で使う窓口。README の 6.3 節・19.8 節)
+-- AI からの利用 (off / read / read_write)。本人だけが変えられる
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mcp_access TEXT NOT NULL DEFAULT 'off'
+    CHECK (mcp_access IN ('off', 'read', 'read_write'));
+-- AI 連携トークン。平文は作ったときに 1 回だけ返し、SHA-256 だけを持つ
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    token_hash   BYTEA NOT NULL UNIQUE,
+    permission   TEXT NOT NULL CHECK (permission IN ('read', 'read_write')),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    last_used_at TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user ON mcp_tokens(user_id);
+-- tools/call の記録。引数と結果の本文は残さない。90 日で消す
+CREATE TABLE IF NOT EXISTS mcp_call_logs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    principal_kind  TEXT NOT NULL CHECK (principal_kind IN ('token', 'oauth')),
+    token_id        UUID,
+    oauth_client_id TEXT,
+    tool            TEXT NOT NULL,
+    ok              BOOLEAN NOT NULL,
+    error_code      TEXT,
+    target_ids      JSONB,
+    duration_ms     INT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_call_logs_user ON mcp_call_logs(user_id, created_at);
+-- 書くツールのべき等のキー。24 時間で消す
+CREATE TABLE IF NOT EXISTS mcp_idempotency_keys (
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tool       TEXT NOT NULL,
+    request_id UUID NOT NULL,
+    result     JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, tool, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_idempotency_keys_created ON mcp_idempotency_keys(created_at);
+-- AI アシスタント (MCP) から書いたコメント・家事のコミットの印 ('mcp'。画面から書いたものは NULL)
+ALTER TABLE comments      ADD COLUMN IF NOT EXISTS via TEXT;
+ALTER TABLE chore_commits ADD COLUMN IF NOT EXISTS via TEXT;
+
 CREATE OR REPLACE TRIGGER trg_families_updated_at BEFORE UPDATE ON families
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_users_updated_at BEFORE UPDATE ON users
