@@ -5,14 +5,12 @@ import type { Metadata } from 'next';
 import { getCurrentUser } from '@/lib/session';
 import { logoutAction } from '@/lib/actions';
 import { apiFetch } from '@/lib/api';
-import { Suspense } from 'react';
 import Avatar from '@/components/Avatar';
 import NavTabs from '@/components/NavTabs';
 import ThemeSwitch from '@/components/ThemeSwitch';
 import { THEME_COOKIE, parseTheme } from '@/lib/theme';
 import Octicon from '@/components/Octicon';
 import FlowGuide from '@/components/FlowGuide';
-import type { RequestListItem } from '@/lib/types';
 
 export const metadata: Metadata = {
   title: 'RingiWoMerge — 稟議をマージ',
@@ -23,13 +21,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = await getCurrentUser();
   // 表示の設定はサーバー側で html に付けて、読み込み時に色が切り替わって見えないようにする
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
-  // 自分がレビューすべき申請の件数 (Review タブのバッジ) と、未読の通知の数 (ベル)
-  const [toReview, unread] = user
-    ? await Promise.all([
-        apiFetch<RequestListItem[]>('/requests?turn=to_review').then((x) => x.length).catch(() => 0),
-        apiFetch<{ unread: number }>('/notifications/unread-count').then((x) => x.unread).catch(() => 0),
-      ])
-    : [0, 0];
+  // 未読の通知の数 (ベル)
+  const unread = user
+    ? await apiFetch<{ unread: number }>('/notifications/unread-count').then((x) => x.unread).catch(() => 0)
+    : 0;
 
   return (
     <html lang="ja" data-theme={theme === 'system' ? undefined : theme}>
@@ -88,9 +83,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </div>
             {user && (
-              <Suspense>
-                <NavTabs toReview={toReview} />
-              </Suspense>
+              <NavTabs />
             )}
           </div>
         </header>

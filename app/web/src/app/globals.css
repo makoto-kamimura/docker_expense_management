@@ -343,25 +343,9 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .req-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 4px; }
 /* 一覧の絞り込み: 段のタブ (3段の流れの枠)、その下に番と種類の絞り込み */
 .list-filters { flex-direction: column; align-items: stretch; gap: 8px; }
-.filter-box { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; }
 .filter-box-title { color: var(--muted); font-size: 12px; font-weight: 600; }
-.filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
-.filter-row-label { flex: none; width: 2.5em; color: var(--muted); font-size: 12px; }
 .filter-count { margin-left: auto; }
-.list-filters .filters .counter { margin-left: 2px; }
 .list-filters .filters a.on .counter { background: var(--fg); color: var(--bg); }
-/* 段のタブ・番の絞り込みの色分け (STATUS_FILTERS・TURN_FILTERS の tone)。色の点と件数に、その色を付ける */
-.tone-yellow { --tone: var(--attention); --tone-subtle: var(--attention-subtle); }
-.tone-gray { --tone: var(--muted); --tone-subtle: var(--neutral-subtle); }
-.tone-green { --tone: var(--open-fg); --tone-subtle: var(--open-subtle); }
-.tone-orange { --tone: var(--severe); --tone-subtle: var(--severe-subtle); }
-.tone-pink { --tone: var(--sponsors); --tone-subtle: var(--sponsors-subtle); }
-.tone-purple { --tone: var(--done); --tone-subtle: var(--done-subtle); }
-.tone-blue { --tone: var(--accent); --tone-subtle: var(--accent-subtle); }
-.tone-red { --tone: var(--danger); --tone-subtle: var(--danger-subtle); }
-.filters a.toned::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--tone); }
-.list-filters .filters a.toned .counter { background: var(--tone-subtle); color: var(--tone); }
-.list-filters .filters a.toned.on .counter { background: var(--tone); color: var(--bg); }
 .req-side { display: flex; align-items: center; gap: 16px; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .req-price { font-weight: 600; font-size: 14px; color: var(--fg); font-variant-numeric: tabular-nums; }
 .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
@@ -523,9 +507,6 @@ dialog.flow-guide { max-width: 1080px; }
 .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
 .stat .k { color: var(--muted); font-size: 12px; }
 .stat .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* 件数カードも、一覧の状態のタブと同じ色 (.tone-*) にする。左の線と、見出しの前の色の点 */
-.stat.toned { border-left: 3px solid var(--tone); }
-.stat.toned .k::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--tone); margin-right: 6px; }
 .bar { height: 8px; border-radius: 999px; background: var(--neutral-subtle); overflow: hidden; }
 .bar > span { display: block; height: 100%; background: var(--open); border-radius: 999px; }
 

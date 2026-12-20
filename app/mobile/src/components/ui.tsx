@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { STATUS_GROUP, statusHint, statusLabel, type FilterTone, type RequestStatus } from '@/types';
+import { STATUS_GROUP, statusHint, statusLabel, type RequestStatus } from '@/types';
 
 // Web (globals.css) と同じ GitHub (Primer) の配色。ライト / ダークの2組を持ち、applyPalette で切り替える
 const LIGHT = {
@@ -85,15 +85,6 @@ export function applyPalette(scheme: 'light' | 'dark') {
 export function statusColor(status: RequestStatus): string {
   const group = { draft: C.gray, open: C.green, approved: C.accent, merged: C.purple, done: C.complete, closed: C.closed };
   return group[STATUS_GROUP[status]];
-}
-
-/** 一覧の状態のタブの色 (FILTERS の tone。Web の .tone-* と同じ) */
-export function toneColor(tone: FilterTone): string {
-  const color: Record<FilterTone, string> = {
-    yellow: C.yellow, gray: C.muted, green: C.green, orange: C.severe,
-    pink: C.pink, purple: C.purple, blue: C.accent, red: C.red,
-  };
-  return color[tone];
 }
 
 /** 状態のラベル。myTurn なら「あなたの番」、asked なら「返事のお願い」を添える */

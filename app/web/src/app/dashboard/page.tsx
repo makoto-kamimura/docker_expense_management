@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { money } from '@/lib/format';
-import { STATUS_FILTERS, filterTone, type ChoresResp, type Dashboard, type FilterTone, type RequestCounts } from '@/lib/types';
+import { STATUS_FILTERS, type ChoresResp, type Dashboard, type RequestCounts } from '@/lib/types';
 import LabelChip from '@/components/LabelChip';
 import ChoreBadges from '@/components/ChoreBadges';
 import ContributionGraph from '@/components/ContributionGraph';
@@ -18,7 +18,7 @@ export default async function DashboardPage() {
   // 状態ごとの件数は、流れの図の箱に出す。箱を押すと、その状態の一覧を開く
   const nav: FlowNav = { href: {}, title: {}, counts: {} };
   for (const f of STATUS_FILTERS) {
-    nav.href[f.key] = `/requests?filter=${f.key}&turn=all`;
+    nav.href[f.key] = `/requests?filter=${f.key}`;
     nav.title[f.key] = `${f.label}の稟議を見る（${counts.status[f.key]} 件）`;
     nav.counts![f.key] = counts.status[f.key];
   }
@@ -29,14 +29,6 @@ export default async function DashboardPage() {
   return (
     <div>
       <h1>ダッシュボード <span className="ja">家庭内の購入状況</span></h1>
-
-      {/* 番ごとの件数 (横一列)。状態ごとの件数は下の流れの図に出す */}
-      <div className="stats stats-row">
-        <Stat k="自分の番" v={d.my_turn} href="/requests" tone={filterTone('my_turn')} />
-        <Stat k="相手の番" v={d.their_turn} href="/requests?turn=their_turn" tone={filterTone('their_turn')} />
-        <Stat k="稟議の数" v={d.total_requests} href="/requests?turn=all" />
-        <Stat k="自分のレビュー待ち" v={d.waiting_for_my_review} href="/requests?turn=to_review" tone={filterTone('to_review')} />
-      </div>
 
       {/* 状態ごとの件数 (流れの図。箱を押すとその状態の一覧) */}
       <section className="box flow-filter dash-flow" aria-label="状態ごとの稟議">
@@ -104,7 +96,7 @@ export default async function DashboardPage() {
                 {d.by_label.map((c) => (
                   <tr key={c.label?.id ?? 'none'}>
                     <td style={{ width: 160 }}>
-                      {c.label ? <LabelChip label={c.label} href={`/requests?turn=all&label=${c.label.id}`} /> : <span className="muted">ラベルなし</span>}
+                      {c.label ? <LabelChip label={c.label} href={`/requests?label=${c.label.id}`} /> : <span className="muted">ラベルなし</span>}
                     </td>
                     <td>
                       <div className="bar" role="img" aria-label={`${Math.round((c.total / max) * 100)}%`}>
@@ -125,17 +117,11 @@ export default async function DashboardPage() {
   );
 }
 
-function Stat({ k, v, href, sub, tone }: { k: string; v: number | string; href?: string; sub?: string; tone?: FilterTone | null }) {
-  const className = tone ? `stat toned tone-${tone}` : 'stat';
-  const body = (
-    <>
+function Stat({ k, v, sub }: { k: string; v: number | string; sub?: string }) {
+  return (
+    <div className="stat">
       <div className="k">{k}</div>
       <div className="v">{v}{sub && <span className="muted small"> {sub}</span>}</div>
-    </>
-  );
-  return href ? (
-    <Link href={href} className={className} style={{ color: 'inherit', textDecoration: 'none' }}>{body}</Link>
-  ) : (
-    <div className={className}>{body}</div>
+    </div>
   );
 }

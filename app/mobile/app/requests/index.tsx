@@ -1,32 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, RefreshControl, ScrollView, SectionList, Text, View } from 'react-native';
+import { Alert, Image, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { apiFetch, clearToken, getToken, linkPreviewUrl } from '@/api';
 import { money, timeAgo } from '@/format';
-import { Button, C, s, StatusBadge, statusColor, toneColor } from '@/components/ui';
+import { Button, C, s, StatusBadge, statusColor } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
 import { FlowGuide } from '@/components/FlowGuide';
 import { FlowFilter } from '@/components/FlowDiagram';
-import { DEFAULT_TURN, TURN_FILTERS, parseListFilter, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey, type TurnKey, type FilterTone } from '@/types';
+import { parseStatusFilter, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey } from '@/types';
 import { useTheme } from '@/theme';
 
 /** トップ: 申請一覧 + フィルター (README.md 8.6節) */
 export default function RequestsScreen() {
   useTheme();
   const [items, setItems] = useState<RequestListItem[]>([]);
-  // 状態 (null = すべての状態) と番。開いたときはすべての状態の自分の番。
-  // ダッシュボードの図から開いたときは、引数 (filter・turn) の状態と番で開く
-  const params = useLocalSearchParams<{ filter?: string; turn?: string }>();
+  // 状態 (null = すべての状態)。開いたときはすべての稟議 (自分の番の稟議は先頭にまとめる)。
+  // ダッシュボードの図から開いたときは、引数 (filter) の状態で開く
+  const params = useLocalSearchParams<{ filter?: string }>();
   const [status, setStatus] = useState<StatusFilterKey | null>(null);
-  const [turn, setTurn] = useState<TurnKey>(DEFAULT_TURN);
   useEffect(() => {
-    if (params.filter === undefined && params.turn === undefined) return;
-    const f = parseListFilter(params.filter, params.turn);
-    setStatus(f.status);
-    setTurn(f.turn);
-  }, [params.filter, params.turn]);
-  // 種類で絞り込む (種類の ID)
-  const [kind, setKind] = useState<string | null>(null);
+    if (params.filter !== undefined) setStatus(parseStatusFilter(params.filter));
+  }, [params.filter]);
   const [types, setTypes] = useState<RequestType[]>([]);
   // 紐づいた稟議の折りたたみを開いている行
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -46,7 +40,7 @@ export default function RequestsScreen() {
   const load = useCallback(async () => {
     try {
       setRefreshing(true);
-      const q = `turn=${turn}${status ? `&filter=${status}` : ''}${kind ? `&type=${kind}` : ''}`;
+      const q = `turn=all${status ? `&filter=${status}` : ''}`;
       const [data, count, self, typeList] = await Promise.all([
         apiFetch<RequestListItem[]>(`/requests?${q}`),
         apiFetch<RequestCounts>(`/requests/counts?${q}`),
@@ -63,7 +57,7 @@ export default function RequestsScreen() {
     } finally {
       setRefreshing(false);
     }
-  }, [status, turn, kind]);
+  }, [status]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -72,23 +66,6 @@ export default function RequestsScreen() {
     router.replace('/');
   };
 
-  // 番の絞り込みのチップ 1つ。色で、選んでいるものはその色で塗り、ほかは色の点を付ける (「すべて」は色なし)
-  const chip = (key: string, label: string, toneKey: FilterTone | null, on: boolean, onPress: () => void) => {
-    const tone = toneKey ? toneColor(toneKey) : C.fg;
-    return (
-      <Pressable key={key} onPress={onPress} style={[s.chip, on && { backgroundColor: tone, borderColor: tone }]}>
-        <Text style={[s.chipText, on && { color: C.card, fontWeight: '600' }]}>
-          {toneKey && !on && <Text style={{ color: tone }}>● </Text>}
-          {label}
-        </Text>
-      </Pressable>
-    );
-  };
-  const turnChip = (key: TurnKey) => {
-    const f = TURN_FILTERS.find((x) => x.key === key)!;
-    const label = counts ? `${f.label}（${counts.turn[key]}）` : f.label;
-    return chip(key, label, f.tone, key === turn, () => setTurn(key));
-  };
   // 自分の番とそれ以外が混ざるときは、自分の番を先にして見出しで分ける (それぞれの中の並びは API のまま)
   const myTurn = items.filter((i) => i.my_turn);
   const others = items.filter((i) => !i.my_turn);
@@ -117,7 +94,7 @@ export default function RequestsScreen() {
           <NotificationButton />
           <FlowGuide />
           {me?.can_request && (
-            // 種類はフォームで選ぶ (絞り込み中の種類があれば初期値にする)
+            // 種類はフォームで選ぶ
             // 狭い画面で文字が縦に折り返さないよう、記号にして右端に置く
             <Button
               title="＋"
@@ -125,28 +102,10 @@ export default function RequestsScreen() {
               variant="primary"
               size="sm"
               style={{ marginLeft: 'auto', minWidth: 44 }}
-              onPress={() => router.push(kind ? `/requests/new?type=${kind}` : '/requests/new')}
+              onPress={() => router.push('/requests/new')}
             />
           )}
         </View>
-      </View>
-      <View style={{ gap: 6, paddingBottom: 8 }}>
-        {/* 絞り込み: 番と種類を1つの枠に並べる。図で選んだ状態と掛け合わせる (図は一覧の先頭) */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 4, paddingLeft: 8, borderColor: C.border, borderWidth: 1, borderRadius: 8, backgroundColor: C.bg }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: C.fg }}>絞り込み</Text>
-            {TURN_FILTERS.map((f) => turnChip(f.key))}
-            <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.border, marginHorizontal: 2 }} />
-            {([null, ...types.filter((x) => !x.hidden || x.id === kind)] as (RequestType | null)[]).map((x) => {
-              const on = (x?.id ?? null) === kind;
-              return (
-                <Pressable key={x?.id ?? 'any'} onPress={() => setKind(x?.id ?? null)} style={[s.chip, on && s.chipOn]}>
-                  <Text style={[s.chipText, on && s.chipTextOn]}>{x ? `${x.icon} ${x.name}` : 'すべての種類'}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </ScrollView>
       </View>
       <SectionList
         sections={sections}
@@ -166,8 +125,8 @@ export default function RequestsScreen() {
         ListEmptyComponent={
           <View style={{ alignItems: 'center', marginTop: 40, gap: 8 }}>
             <Text style={s.muted}>該当する稟議はありません。</Text>
-            {(status !== null || turn !== 'all') && (
-              <Text style={s.link} onPress={() => { setStatus(null); setTurn('all'); }}>すべての稟議を見る</Text>
+            {status !== null && (
+              <Text style={s.link} onPress={() => setStatus(null)}>すべての稟議を見る</Text>
             )}
           </View>
         }
