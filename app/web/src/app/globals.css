@@ -460,8 +460,8 @@ dialog.flow-guide { max-width: 1080px; }
 .flow-guide-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .flow-guide-body { padding: 16px 24px 24px; }
 /* 流れの図 (FlowDiagram)。図の箱の上に、押せるリンクを重ねる */
-.flow-diagram { position: relative; margin: 0 auto; }
-.flow-diagram > svg { display: block; width: 100%; height: auto; font-family: inherit; }
+.flow-diagram { position: relative; margin: 0 auto; min-width: 0; }
+.flow-diagram > svg { display: block; width: 100%; height: auto; max-width: none; font-family: inherit; }
 .flow-diagram-hit { position: absolute; border-radius: 14px; }
 .flow-diagram-hit:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); text-decoration: none; }
 .flow-diagram-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
