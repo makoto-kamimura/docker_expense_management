@@ -2,14 +2,26 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { money } from '@/lib/format';
-import { filterTone, type ChoresResp, type Dashboard, type FilterTone } from '@/lib/types';
+import { STATUS_FILTERS, filterTone, type ChoresResp, type Dashboard, type FilterTone, type RequestCounts } from '@/lib/types';
 import LabelChip from '@/components/LabelChip';
 import ChoreBadges from '@/components/ChoreBadges';
 import ContributionGraph from '@/components/ContributionGraph';
+import { NarrowDiagram, WideDiagram, type FlowNav } from '@/components/FlowDiagram';
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [d, chores] = await Promise.all([apiFetch<Dashboard>('/dashboard'), apiFetch<ChoresResp>('/chores')]);
+  const [d, chores, counts] = await Promise.all([
+    apiFetch<Dashboard>('/dashboard'),
+    apiFetch<ChoresResp>('/chores'),
+    apiFetch<RequestCounts>('/requests/counts?turn=all'),
+  ]);
+  // 状態ごとの件数は、流れの図の箱に出す。箱を押すと、その状態の一覧を開く
+  const nav: FlowNav = { href: {}, title: {}, counts: {} };
+  for (const f of STATUS_FILTERS) {
+    nav.href[f.key] = `/requests?filter=${f.key}&turn=all`;
+    nav.title[f.key] = `${f.label}の稟議を見る（${counts.status[f.key]} 件）`;
+    nav.counts![f.key] = counts.status[f.key];
+  }
   const max = Math.max(1, ...d.by_label.map((c) => c.total));
   const me = chores.me;
   const choreMax = Math.max(1, ...me.by_chore.map((c) => c.days));
@@ -18,16 +30,23 @@ export default async function DashboardPage() {
     <div>
       <h1>ダッシュボード <span className="ja">家庭内の購入状況</span></h1>
 
-      {/* 稟議の件数 (横一列)。自分の番の稟議の一覧は、稟議タブを開いたときに出る */}
+      {/* 番ごとの件数 (横一列)。状態ごとの件数は下の流れの図に出す */}
       <div className="stats stats-row">
         <Stat k="自分の番" v={d.my_turn} href="/requests" tone={filterTone('my_turn')} />
         <Stat k="相手の番" v={d.their_turn} href="/requests?turn=their_turn" tone={filterTone('their_turn')} />
         <Stat k="稟議の数" v={d.total_requests} href="/requests?turn=all" />
-        <Stat k="申請/確認" v={d.waiting_for_review} href="/requests?filter=waiting&turn=all" tone={filterTone('waiting')} />
-        <Stat k="自分のレビュー待ち" v={d.waiting_for_my_review} href="/requests?filter=to_review&turn=all" tone={filterTone('to_review')} />
-        <Stat k="承認・マージ" v={d.approved} href="/requests?filter=approved&turn=all" tone={filterTone('approved')} />
-        <Stat k="完了" v={d.purchased} href="/requests?filter=purchased&turn=all" tone={filterTone('purchased')} />
+        <Stat k="自分のレビュー待ち" v={d.waiting_for_my_review} href="/requests?turn=to_review" tone={filterTone('to_review')} />
       </div>
+
+      {/* 状態ごとの件数 (流れの図。箱を押すとその状態の一覧) */}
+      <section className="box flow-filter dash-flow" aria-label="状態ごとの稟議">
+        <div className="flow-filter-head">
+          <h2>稟議の流れ</h2>
+          <span className="muted small">箱を押すと、その状態の稟議を見られます</span>
+        </div>
+        <WideDiagram nav={nav} className="flow-filter-wide" />
+        <NarrowDiagram nav={nav} className="flow-filter-narrow" />
+      </section>
 
       <div className="box">
         <div className="box-head">

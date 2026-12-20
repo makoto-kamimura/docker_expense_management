@@ -5,7 +5,8 @@ import { apiFetch } from '@/api';
 import { money } from '@/format';
 import { C, Card, s, toneColor } from '@/components/ui';
 import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
-import { filterTone, type ChoresResp, type Dashboard, type FilterTone } from '@/types';
+import { filterTone, type ChoresResp, type Dashboard, type FilterTone, type RequestCounts } from '@/types';
+import { FlowFilter } from '@/components/FlowDiagram';
 import { LabelChip } from '@/components/Labels';
 import { useTheme } from '@/theme';
 
@@ -13,24 +14,23 @@ export default function DashboardScreen() {
   useTheme();
   const [d, setD] = useState<Dashboard | null>(null);
   const [chores, setChores] = useState<ChoresResp | null>(null);
+  // 状態ごとの件数 (流れの図の箱に出す)
+  const [counts, setCounts] = useState<RequestCounts | null>(null);
   useFocusEffect(useCallback(() => {
-    Promise.all([apiFetch<Dashboard>('/dashboard'), apiFetch<ChoresResp>('/chores')])
-      .then(([dash, ch]) => { setD(dash); setChores(ch); })
+    Promise.all([apiFetch<Dashboard>('/dashboard'), apiFetch<ChoresResp>('/chores'), apiFetch<RequestCounts>('/requests/counts?turn=all')])
+      .then(([dash, ch, c]) => { setD(dash); setChores(ch); setCounts(c); })
       .catch((e) => Alert.alert('読み込めませんでした', (e as Error).message));
   }, []));
   if (!d || !chores) return <View style={s.center}><ActivityIndicator /></View>;
   const me = chores.me;
   const choreMax = Math.max(1, ...me.by_chore.map((c) => c.days));
   const max = Math.max(1, ...d.by_label.map((c) => c.total));
-  // 件数カードの色は、一覧の段のタブ・番の絞り込みと同じ (稟議の数は色なし)
+  // 件数カードの色は、一覧の番の絞り込みと同じ (稟議の数は色なし)。状態ごとの件数は下の流れの図に出す
   const stats: [string, number, FilterTone | null][] = [
     ['自分の番', d.my_turn, filterTone('my_turn')],
     ['相手の番', d.their_turn, filterTone('their_turn')],
     ['稟議の数', d.total_requests, null],
-    ['申請/確認', d.waiting_for_review, filterTone('waiting')],
     ['自分のレビュー待ち', d.waiting_for_my_review, filterTone('to_review')],
-    ['承認・マージ', d.approved, filterTone('approved')],
-    ['完了', d.purchased, filterTone('purchased')],
   ];
 
   return (
@@ -53,6 +53,13 @@ export default function DashboardScreen() {
           </View>
         ))}
       </ScrollView>
+      <Card title="稟議の流れ" ja="箱を押すと、その状態の稟議を見られます">
+        <FlowFilter
+          counts={counts?.status ?? null}
+          picked={null}
+          onPick={(st) => st && router.push({ pathname: '/requests', params: { filter: st, turn: 'all' } })}
+        />
+      </Card>
       <Card
         title="あなたの家事の実績"
         right={<Text style={s.link} onPress={() => router.push('/chores')}>マイページ</Text>}

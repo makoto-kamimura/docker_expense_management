@@ -462,31 +462,36 @@ const VIEWER_ROLE: &str = "(CASE WHEN r.requester_id = {me} THEN 'requester'
         WHEN EXISTS (SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me}) THEN 'reviewer'
         ELSE 'other' END)";
 
-/// 一覧の番の絞り込み ("all" 以外) と、その条件。段と掛け合わせる
-const TURNS: [(&str, &str); 2] = [("my_turn", MY_TURN), ("their_turn", THEIR_TURN)];
-
-/// 一覧の段のタブ ("all" 以外) と、その条件。`{me}` はログインユーザーの ID に置き換える
-const STATUSES: [(&str, &str); 6] = [
-    ("waiting", "r.status = 'submitted'"),
+/// 一覧の番の絞り込み ("all" 以外) と、その条件。状態と掛け合わせる。`{me}` はログインユーザーの ID に置き換える
+const TURNS: [(&str, &str); 4] = [
+    ("my_turn", MY_TURN),
+    ("their_turn", THEIR_TURN),
+    ("mine", "r.requester_id = {me}"),
     (
         "to_review",
         "r.status = 'submitted'
          AND EXISTS (SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})",
     ),
-    ("mine", "r.requester_id = {me}"),
-    ("approved", "r.status IN ('approved', 'merged')"),
+];
+
+/// 一覧の状態の絞り込み ("all" 以外)。流れの図の箱ごとに 1 つ
+const STATUSES: [(&str, &str); 6] = [
+    ("draft", "r.status = 'draft'"),
+    ("submitted", "r.status = 'submitted'"),
+    ("approved", "r.status = 'approved'"),
+    ("merged", "r.status = 'merged'"),
     ("purchased", "r.status = 'purchased'"),
     ("closed", "r.status = 'closed'"),
 ];
 
-/// 一覧・件数の (段, 番) の条件。"all" と省略は絞り込まない。
-/// 以前の filter=my_turn / their_turn は番として読む (古いリンクのため)。知らないキーは 400
+/// 一覧・件数の (状態, 番) の条件。"all" と省略は絞り込まない。
+/// 古いリンクのため、filter=waiting は申請/確認、filter=my_turn / their_turn / mine / to_review は番として読む。知らないキーは 400
 fn conditions(q: &ListQuery) -> ApiResult<(Option<&'static str>, Option<&'static str>)> {
     let find = |table: &[(&'static str, &'static str)], key: &str| table.iter().find(|(k, _)| *k == key).map(|(_, c)| *c);
     let (mut status, mut turn) = (None, None);
     match q.filter.as_deref() {
         None | Some("all") => {}
-        Some(key) => match (find(&STATUSES, key), find(&TURNS, key)) {
+        Some(key) => match (find(&STATUSES, if key == "waiting" { "submitted" } else { key }), find(&TURNS, key)) {
             (Some(cond), _) => status = Some(cond),
             (None, Some(cond)) => turn = Some(cond),
             (None, None) => return Err(ApiError::BadRequest(format!("unknown filter: {key}"))),
@@ -539,7 +544,7 @@ fn push_scope(b: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>, me: &Member, q: &L
     }
 }
 
-/// 一覧のタブの件数。段のタブは選んでいる番 (turn) を、番のタブは選んでいる段 (filter) を反映する。
+/// 一覧の絞り込みの件数。状態の件数は選んでいる番 (turn) を、番の件数は選んでいる状態 (filter) を反映する。
 /// 種類・ラベルの絞り込みはどちらにも反映する
 pub async fn counts(
     State(state): State<AppState>,
@@ -561,11 +566,11 @@ pub async fn counts(
     }
     b.push(") FROM purchase_requests r WHERE r.family_id = ");
     push_scope(&mut b, &me, &q);
-    let (all, waiting, to_review, mine, approved, purchased, closed, turn_all, my_turn, their_turn) =
+    let (all, draft, submitted, approved, merged, purchased, closed, turn_all, my_turn, their_turn, mine, to_review) =
         b.build_query_as().fetch_one(&state.db).await?;
     Ok(Json(RequestCounts {
-        status: StatusCounts { all, waiting, to_review, mine, approved, purchased, closed },
-        turn: TurnCounts { all: turn_all, my_turn, their_turn },
+        status: StatusCounts { all, draft, submitted, approved, merged, purchased, closed },
+        turn: TurnCounts { all: turn_all, my_turn, their_turn, mine, to_review },
     }))
 }
 
@@ -1673,20 +1678,31 @@ mod tests {
     fn status_and_turn_are_combined() {
         assert_eq!(conditions(&query(None, None)).unwrap(), (None, None));
         assert_eq!(conditions(&query(Some("all"), Some("all"))).unwrap(), (None, None));
-        let (status, turn) = conditions(&query(Some("waiting"), Some("my_turn"))).unwrap();
-        assert_eq!((status, turn), (Some(STATUSES[0].1), Some(MY_TURN)));
+        let (status, turn) = conditions(&query(Some("submitted"), Some("my_turn"))).unwrap();
+        assert_eq!((status, turn), (Some("r.status = 'submitted'"), Some(MY_TURN)));
         assert_eq!(conditions(&query(Some("closed"), Some("their_turn"))).unwrap().1, Some(THEIR_TURN));
+        assert_eq!(conditions(&query(Some("merged"), Some("mine"))).unwrap(), (Some("r.status = 'merged'"), Some(TURNS[2].1)));
     }
 
     #[test]
-    fn old_turn_filters_still_work() {
+    fn every_status_has_a_filter() {
+        for s in ["draft", "submitted", "approved", "merged", "purchased", "closed"] {
+            assert!(conditions(&query(Some(s), None)).unwrap().0.is_some(), "{s}");
+        }
+    }
+
+    #[test]
+    fn old_filters_still_work() {
         assert_eq!(conditions(&query(Some("my_turn"), None)).unwrap(), (None, Some(MY_TURN)));
         assert_eq!(conditions(&query(Some("their_turn"), None)).unwrap(), (None, Some(THEIR_TURN)));
+        assert_eq!(conditions(&query(Some("mine"), None)).unwrap(), (None, Some(TURNS[2].1)));
+        assert_eq!(conditions(&query(Some("to_review"), None)).unwrap(), (None, Some(TURNS[3].1)));
+        assert_eq!(conditions(&query(Some("waiting"), None)).unwrap(), (Some("r.status = 'submitted'"), None));
     }
 
     #[test]
     fn unknown_filter_or_turn_is_rejected() {
         assert!(conditions(&query(Some("nope"), None)).is_err());
-        assert!(conditions(&query(None, Some("waiting"))).is_err());
+        assert!(conditions(&query(None, Some("submitted"))).is_err());
     }
 }

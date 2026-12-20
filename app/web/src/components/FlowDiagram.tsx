@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
+import Link from 'next/link';
 import { STATUS_LABEL, type RequestStatus } from '@/lib/types';
 
 type Tone = 'gray' | 'green' | 'blue' | 'purple' | 'deep' | 'red';
@@ -29,8 +30,11 @@ const ICON_PATH: Record<Icon, string[]> = {
   stop: ['M13.75 8a5.75 5.75 0 1 1-11.5 0 5.75 5.75 0 0 1 11.5 0z', 'M4 12 12 4'],
 };
 
-/** 図の中の目立たせ方。今の状態 / 次に移れる状態 / それ以外 (薄くする) */
-type Emphasis = 'current' | 'next' | 'dim' | undefined;
+/**
+ * 図の中の目立たせ方。今の状態 (黒い枠) / 次に移れる状態 / それ以外 (薄くする) /
+ * 絞り込みで選んだ状態 (青い枠) / 絞り込みで選んでいない状態 (少し薄くする)
+ */
+type Emphasis = 'current' | 'next' | 'dim' | 'picked' | 'faint' | undefined;
 
 interface NodeSpec {
   status: RequestStatus;
@@ -66,7 +70,18 @@ function HerePill({ cx, cy }: { cx: number; cy: number }) {
   );
 }
 
-function Node({ n, emphasis }: { n: NodeSpec; emphasis?: Emphasis }) {
+/** 箱の右上に出す件数 */
+function CountPill({ x, y, count }: { x: number; y: number; count: number }) {
+  const w = Math.max(28, String(count).length * 9 + 16);
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - 12} width={w} height={24} rx={12} style={{ fill: 'var(--bg)', stroke: 'var(--border)' }} strokeWidth={1.5} />
+      <text x={x} y={y} textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--fg)', fontSize: 13, fontWeight: 700 }}>{count}</text>
+    </g>
+  );
+}
+
+function Node({ n, emphasis, count }: { n: NodeSpec; emphasis?: Emphasis; count?: number }) {
   const t = TONE[n.tone];
   const k = n.badge / 28;
   const label = STATUS_LABEL[n.status];
@@ -75,9 +90,18 @@ function Node({ n, emphasis }: { n: NodeSpec; emphasis?: Emphasis }) {
   const bx = n.column ? n.x + n.w / 2 : n.x + (n.w - (n.badge + 10 + textW)) / 2 + n.badge / 2;
   const by = n.column ? n.y + (n.h - (n.badge + 8 + 20)) / 2 + n.badge / 2 : n.y + n.h / 2;
   return (
-    <g opacity={emphasis === 'dim' ? 0.3 : 1}>
-      {emphasis === 'current' && (
-        <rect x={n.x - 5} y={n.y - 5} width={n.w + 10} height={n.h + 10} rx={18} fill="none" style={{ stroke: 'var(--fg)' }} strokeWidth={3} />
+    <g opacity={emphasis === 'dim' ? 0.3 : emphasis === 'faint' ? 0.45 : 1}>
+      {(emphasis === 'current' || emphasis === 'picked') && (
+        <rect
+          x={n.x - 5}
+          y={n.y - 5}
+          width={n.w + 10}
+          height={n.h + 10}
+          rx={18}
+          fill="none"
+          style={{ stroke: emphasis === 'current' ? 'var(--fg)' : 'var(--accent)' }}
+          strokeWidth={3}
+        />
       )}
       <rect x={n.x + 1} y={n.y + 1} width={n.w - 2} height={n.h - 2} rx={14} style={{ fill: t.bg, stroke: t.border }} strokeWidth={2} />
       <circle cx={bx} cy={by} r={n.badge / 2} style={{ fill: t.badge }} />
@@ -100,6 +124,7 @@ function Node({ n, emphasis }: { n: NodeSpec; emphasis?: Emphasis }) {
       >
         {label}
       </text>
+      {count !== undefined && <CountPill x={n.x + n.w - 8} y={n.y + 2} count={count} />}
     </g>
   );
 }
@@ -156,6 +181,23 @@ export interface FlowFocus {
   next: RequestStatus[];
 }
 
+/**
+ * 図の箱を押して使うとき (一覧の絞り込み・ダッシュボード・詳細の段の切り替え)。
+ * 箱の上に、押せるリンクを重ねる
+ */
+export interface FlowNav {
+  /** 箱ごとのリンク先 */
+  href: Partial<Record<RequestStatus, string>>;
+  /** 箱ごとの読み上げ・ツールチップ */
+  title: Partial<Record<RequestStatus, string>>;
+  /** 箱の右上に出す件数 */
+  counts?: Partial<Record<RequestStatus, number>>;
+  /** 絞り込みで選んでいる箱 (青い枠)。ほかの箱は少し薄くする */
+  picked?: RequestStatus | null;
+  /** 詳細で選んでいる段の箱。後ろに帯を敷く */
+  band?: RequestStatus[];
+}
+
 function describe(focus?: FlowFocus): string {
   if (!focus) return DESCRIPTION;
   const now = `今は${STATUS_LABEL[focus.current]}です。`;
@@ -163,10 +205,19 @@ function describe(focus?: FlowFocus): string {
   return `${now}次に移れるのは、${focus.next.map((s) => STATUS_LABEL[s]).join('、')}です。`;
 }
 
-function emphasisOf(status: RequestStatus, focus?: FlowFocus): Emphasis {
-  if (!focus) return undefined;
-  if (status === focus.current) return 'current';
-  return focus.next.includes(status) ? 'next' : 'dim';
+function emphasisOf(status: RequestStatus, focus?: FlowFocus, nav?: FlowNav): Emphasis {
+  if (focus) {
+    if (status === focus.current) return 'current';
+    return focus.next.includes(status) ? 'next' : 'dim';
+  }
+  if (nav?.picked) return status === nav.picked ? 'picked' : 'faint';
+  return undefined;
+}
+
+/** 線をどこまで薄くするか (今の状態や絞り込みを目立たせるとき) */
+function lineOpacity(focus?: FlowFocus, nav?: FlowNav): number {
+  if (focus) return 0.3;
+  return nav?.picked ? 0.45 : 1;
 }
 
 /** 承認・マージから申請/確認へ戻る道 (「承認したらしてほしいこと」が済んでいないとき)。図に常に描くほどではないので、移れるときだけ描く */
@@ -174,8 +225,65 @@ function hasBackPath(focus?: FlowFocus): boolean {
   return !!focus && (focus.current === 'approved' || focus.current === 'merged') && focus.next.includes('submitted');
 }
 
+/** 選んでいる段の帯 (箱の後ろに敷く) */
+function Band({ nodes, statuses, pad }: { nodes: NodeSpec[]; statuses?: RequestStatus[]; pad: number }) {
+  const picked = nodes.filter((n) => statuses?.includes(n.status));
+  if (picked.length === 0) return null;
+  const x = Math.min(...picked.map((n) => n.x)) - pad;
+  const y = Math.min(...picked.map((n) => n.y)) - pad;
+  const w = Math.max(...picked.map((n) => n.x + n.w)) + pad - x;
+  const h = Math.max(...picked.map((n) => n.y + n.h)) + pad - y;
+  return <rect x={x} y={y} width={w} height={h} rx={22} style={{ fill: 'var(--accent-subtle)', stroke: 'var(--accent-border)' }} strokeWidth={2} strokeDasharray="6 5" />;
+}
+
+/** 図と、箱の上に重ねるリンク。リンクの位置は viewBox に対する割合で決める (図の大きさが変わってもずれない) */
+function Frame({
+  className,
+  width,
+  height,
+  nodes,
+  focus,
+  nav,
+  children,
+}: {
+  className: string;
+  width: number;
+  height: number;
+  nodes: NodeSpec[];
+  focus?: FlowFocus;
+  nav?: FlowNav;
+  children: ReactNode;
+}) {
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  return (
+    <div className={`flow-diagram ${className}`}>
+      <svg viewBox={`0 0 ${width} ${height}`} overflow="visible" role="img" aria-label={describe(focus)}>
+        {children}
+      </svg>
+      {nav &&
+        nodes.map((n) => {
+          const href = nav.href[n.status];
+          if (!href) return null;
+          const on = nav.picked === n.status || (!!nav.band?.includes(n.status) && !nav.picked);
+          return (
+            <Link
+              key={n.status}
+              href={href}
+              scroll={false}
+              className="flow-diagram-hit"
+              aria-label={nav.title[n.status]}
+              title={nav.title[n.status]}
+              aria-current={on ? 'true' : undefined}
+              style={{ left: pct(n.x, width), top: pct(n.y, height), width: pct(n.w, width), height: pct(n.h, height) }}
+            />
+          );
+        })}
+    </div>
+  );
+}
+
 /** 横に並べた図 (広い画面) */
-export function WideDiagram({ focus, className = 'flow-guide-wide' }: { focus?: FlowFocus; className?: string }) {
+export function WideDiagram({ focus, nav, className = 'flow-guide-wide' }: { focus?: FlowFocus; nav?: FlowNav; className?: string }) {
   const id = useId().replace(/:/g, '');
   const top = 200;
   const lefts = [0, 222, 444, 666, 888];
@@ -183,14 +291,15 @@ export function WideDiagram({ focus, className = 'flow-guide-wide' }: { focus?: 
   const closed: NodeSpec = { ...CLOSED, x: 888, y: 72, w: 112, h: 96, column: true, badge: 44 };
   const cur = focus && MAIN_INDEX.get(focus.current);
   const back = hasBackPath(focus);
-  // 図が使う高さ。詳細画面では、下の余白を「今ここ」と戻る道のぶんだけにする
-  const height = !focus ? 448 : back ? 372 : 320;
+  // 図が使う高さ。起動時の図より下の余白を詰め、「今ここ」と戻る道のぶんだけ残す
+  const height = focus ? (back ? 372 : 324) : nav ? 316 : 448;
   const all = [...nodes, closed];
   const here = focus && all.find((n) => n.status === focus.current);
   return (
-    <svg className={className} viewBox={`0 0 1000 ${height}`} overflow="visible" role="img" aria-label={describe(focus)}>
+    <Frame className={className} width={1000} height={height} nodes={all} focus={focus} nav={nav}>
       <Markers id={id} />
-      <g opacity={focus ? 0.3 : 1}>
+      <Band nodes={all} statuses={nav?.band} pad={14} />
+      <g opacity={lineOpacity(focus, nav)}>
         {lefts.slice(0, -1).map((x, i) => (
           <Line key={x} points={[[x + 112, 248], [lefts[i + 1] - 4, 248]]} ink="gray" head marker={id} />
         ))}
@@ -215,24 +324,26 @@ export function WideDiagram({ focus, className = 'flow-guide-wide' }: { focus?: 
           <text x={(lefts[cur] + 14 + 320) / 2} y={358} textAnchor="middle" dominantBaseline="central" style={BOLD_LABEL_STYLE}>戻す</text>
         </>
       )}
-      {all.map((n) => <Node key={n.status} n={n} emphasis={emphasisOf(n.status, focus)} />)}
+      {all.map((n) => <Node key={n.status} n={n} emphasis={emphasisOf(n.status, focus, nav)} count={nav?.counts?.[n.status]} />)}
       {here && <HerePill cx={here.x + here.w / 2} cy={here.y + here.h + 4} />}
-    </svg>
+    </Frame>
   );
 }
 
 /** 縦に並べた図 (スマートフォン) */
-export function NarrowDiagram({ focus, className = 'flow-guide-narrow' }: { focus?: FlowFocus; className?: string }) {
+export function NarrowDiagram({ focus, nav, className = 'flow-guide-narrow' }: { focus?: FlowFocus; nav?: FlowNav; className?: string }) {
   const id = useId().replace(/:/g, '');
   const tops = [16, 104, 192, 280, 368];
   const nodes: NodeSpec[] = MAIN.map((m, i) => ({ ...m, x: 40, y: tops[i], w: 148, h: 52, column: false, badge: 32 }));
   const closed: NodeSpec = { ...CLOSED, x: 232, y: 432, w: 124, h: 52, column: false, badge: 32 };
+  const all = [...nodes, closed];
   const cur = focus && MAIN_INDEX.get(focus.current);
   const back = hasBackPath(focus);
   return (
-    <svg className={className} viewBox="0 0 358 496" overflow="visible" role="img" aria-label={describe(focus)}>
+    <Frame className={className} width={358} height={496} nodes={all} focus={focus} nav={nav}>
       <Markers id={id} />
-      <g opacity={focus ? 0.3 : 1}>
+      <Band nodes={all} statuses={nav?.band} pad={10} />
+      <g opacity={lineOpacity(focus, nav)}>
         {tops.slice(0, -1).map((y, i) => (
           <Line key={y} points={[[114, y + 52], [114, tops[i + 1] - 4]]} ink="gray" head marker={id} />
         ))}
@@ -256,10 +367,10 @@ export function NarrowDiagram({ focus, className = 'flow-guide-narrow' }: { focu
           <text x={284} y={(tops[cur] + 46 + 140) / 2} dominantBaseline="central" style={BOLD_LABEL_STYLE}>戻す</text>
         </>
       )}
-      {[...nodes, closed].map((n) => <Node key={n.status} n={n} emphasis={emphasisOf(n.status, focus)} />)}
+      {all.map((n) => <Node key={n.status} n={n} emphasis={emphasisOf(n.status, focus, nav)} count={nav?.counts?.[n.status]} />)}
       {/* 「今ここ」は、見送りなら箱の上、ほかは箱の右に置く */}
       {focus && focus.current === 'closed' && <HerePill cx={294} cy={408} />}
       {focus && cur !== undefined && <HerePill cx={232} cy={tops[cur] + 22} />}
-    </svg>
+    </Frame>
   );
 }

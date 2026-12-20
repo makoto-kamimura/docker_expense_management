@@ -4,33 +4,28 @@ import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { money, timeAgo } from '@/lib/format';
-import { DEFAULT_TURN, FILTER_STEPS, STATUS_FILTERS, STATUS_GROUP, TURN_FILTERS, parseListFilter, statusLabel, typeOf, type Label, type LinkedRequest, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey, type TurnKey } from '@/lib/types';
+import { DEFAULT_TURN, STATUS_FILTERS, STATUS_GROUP, TURN_FILTERS, parseListFilter, statusLabel, typeOf, type Label, type LinkedRequest, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey, type TurnKey } from '@/lib/types';
 import LabelChip from '@/components/LabelChip';
 import Octicon, { statusIcon } from '@/components/Octicon';
 import StatusBadge from '@/components/StatusBadge';
 import { Thumb } from '@/components/LinkCard';
+import { NarrowDiagram, WideDiagram, type FlowNav } from '@/components/FlowDiagram';
 
-/** 段を選んでいるときの、空の一覧の文言 (番で絞り込んでいないとき) */
-const EMPTY_TEXT: Record<StatusFilterKey, string> = {
-  waiting: 'レビュー待ちの稟議はありません',
-  to_review: 'あなたのレビュー待ちはありません 🥳',
-  mine: 'あなたの稟議はまだありません',
-  approved: '承認済みの稟議はありません',
-  purchased: '完了した稟議はありません',
-  closed: 'クローズした稟議はありません',
-};
-/** 段を選んでいないときの、空の一覧の文言 */
+/** 状態を選んでいないときの、空の一覧の文言 */
 const EMPTY_TURN_TEXT: Record<TurnKey, string> = {
   my_turn: 'あなたが対応する稟議はありません 🥳',
   their_turn: '相手の対応を待っている稟議はありません',
+  to_review: 'あなたのレビュー待ちはありません 🥳',
+  mine: 'あなたの稟議はまだありません',
   all: 'まだ稟議がありません',
 };
 
 function emptyText(status: StatusFilterKey | null, turn: TurnKey): string {
   if (!status) return EMPTY_TURN_TEXT[turn];
-  if (turn === 'all') return EMPTY_TEXT[status];
   const s = STATUS_FILTERS.find((f) => f.key === status)!.label;
-  return `${s}のうち、${turn === 'my_turn' ? 'あなたの番' : '相手の番'}の稟議はありません`;
+  if (turn === 'all') return `${s}の稟議はありません`;
+  const t = TURN_FILTERS.find((f) => f.key === turn)!.label;
+  return `${s}のうち、${t}の稟議はありません`;
 }
 
 export default async function RequestsPage(props: { searchParams: Promise<{ filter?: string; turn?: string; type?: string; label?: string }> }) {
@@ -38,7 +33,7 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
   const user = await requireUser();
   if (!user.onboarded) redirect('/onboarding');
 
-  // 段 (filter) と番 (turn)。指定がなければ全段の自分の番を開く
+  // 状態 (filter) と番 (turn)。指定がなければ、すべての状態の自分の番を開く
   const { status, turn } = parseListFilter(searchParams.filter, searchParams.turn);
   // 種類・ラベルでの絞り込みは、グループに実在する ID のときだけ使う
   const [labels, types] = await Promise.all([apiFetch<Label[]>('/labels'), apiFetch<RequestType[]>('/request-types')]);
@@ -51,12 +46,12 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
   if (status) qs.set('filter', status);
   if (kind) qs.set('type', kind);
   if (label) qs.set('label', label.id);
-  // 件数は、段のタブには番を、番のタブには段を反映する (種類・ラベルはどちらにも)
+  // 件数は、図の箱 (状態) には番を、番のタブには状態を反映する (種類・ラベルはどちらにも)
   const [items, counts] = await Promise.all([
     apiFetch<RequestListItem[]>(`/requests?${qs}`),
     apiFetch<RequestCounts>(`/requests/counts?${qs}`),
   ]);
-  // 段・番・種類・ラベルを組み合わせたリンク (指定しないものは今のまま。全段の自分の番は /requests)
+  // 状態・番・種類・ラベルを組み合わせたリンク (指定しないものは今のまま。すべての状態の自分の番は /requests)
   const href = (to: { status?: StatusFilterKey | null; turn?: TurnKey; type?: string | null; label?: string | null }) => {
     const s = to.status === undefined ? status : to.status;
     const t = to.turn ?? turn;
@@ -69,24 +64,14 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
     if (l) q.set('label', l);
     return q.toString() ? `/requests?${q}` : '/requests';
   };
-  // 段のタブ 1つ (色の点と件数つき)。選んでいるタブをもう一度押すと、段の絞り込みを外す
-  const statusTab = (key: StatusFilterKey) => {
-    const f = STATUS_FILTERS.find((x) => x.key === key)!;
-    const on = key === status;
-    return (
-      <Link
-        key={key}
-        href={href({ status: on ? null : key })}
-        className={`toned tone-${f.tone}${on ? ' on' : ''}`}
-        aria-current={on ? 'page' : undefined}
-        title={on ? 'もう一度押すと、段の絞り込みを外します' : undefined}
-      >
-        {f.label}
-        <span className="counter">{counts.status[key]}</span>
-        {on && <Octicon name="x" size={12} />}
-      </Link>
-    );
-  };
+  // 状態の絞り込み: 流れの図の箱を押して選ぶ (件数つき)。選んでいる箱をもう一度押すと、状態の絞り込みを外す
+  const nav: FlowNav = { href: {}, title: {}, counts: {}, picked: status };
+  for (const f of STATUS_FILTERS) {
+    const on = f.key === status;
+    nav.href[f.key] = href({ status: on ? null : f.key });
+    nav.title[f.key] = on ? `${f.label}の絞り込みを外す` : `${f.label}で絞り込む（${counts.status[f.key]} 件）`;
+    nav.counts![f.key] = counts.status[f.key];
+  }
   // 番の絞り込みのタブ 1つ
   const turnTab = (key: TurnKey) => {
     const f = TURN_FILTERS.find((x) => x.key === key)!;
@@ -114,7 +99,7 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
   return (
     <div>
       <div className="list-head">
-        <h1>{status === 'to_review' ? 'レビュー' : '稟議'}</h1>
+        <h1>{turn === 'to_review' ? 'レビュー' : '稟議'}</h1>
         {user.can_request && (
           // 種類はフォームで選ぶ (絞り込み中の種類があれば初期値にする)
           <Link
@@ -130,18 +115,22 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
 
       <div className="box">
         <div className="box-head list-filters">
-          {/* 段: 詳細と同じ3段の流れの枠に、段ごとのタブを並べる */}
-          <ol className="ringi-flow filter-steps" aria-label="流れの段で絞り込み">
-            {FILTER_STEPS.map((g, i) => (
-              <li key={g.title} className={`ringi-flow-step${status && g.keys.includes(status) ? ' ringi-flow-selected' : ''}`}>
-                <div className="filter-step">
-                  <span className="ringi-flow-title">{i + 1}. {g.title}</span>
-                  <div className="filters">{g.keys.map(statusTab)}</div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {/* 絞り込み: 番と種類。段のタブと掛け合わせる */}
+          {/* 状態: 流れの図の箱を押して絞り込む */}
+          <div className="flow-filter" role="group" aria-label="状態で絞り込み">
+            <div className="flow-filter-head">
+              <span className="filter-box-title">状態</span>
+              {status ? (
+                <Link href={href({ status: null })} className="small">
+                  <Octicon name="x" size={12} /> {STATUS_FILTERS.find((f) => f.key === status)!.label}の絞り込みを外す
+                </Link>
+              ) : (
+                <span className="muted small">箱を押すと、その状態で絞り込みます</span>
+              )}
+            </div>
+            <WideDiagram nav={nav} className="flow-filter-wide" />
+            <NarrowDiagram nav={nav} className="flow-filter-narrow" />
+          </div>
+          {/* 絞り込み: 番と種類。図で選んだ状態と掛け合わせる */}
           <div className="filter-box" role="group" aria-label="絞り込み">
             <div className="filter-box-title">絞り込み</div>
             <div className="filter-row">

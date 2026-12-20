@@ -8,8 +8,7 @@ import { Avatar, Button, C, Card, Fact, StatusBadge, s } from '@/components/ui';
 import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
 import { LabelEditor } from '@/components/Labels';
 import { AssigneeEditor } from '@/components/Assignee';
-import { FlowSteps } from '@/components/Flow';
-import { StatusMap } from '@/components/FlowGuide';
+import { StatusMap } from '@/components/FlowDiagram';
 import { AskLine, AskPicker, ReplyBanner } from '@/components/Asks';
 import { DECISION_LABEL, KIND_TEXT, actorOf, statusLabel, typeOf, type Me, type Member, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
 import { useTheme } from '@/theme';
@@ -191,8 +190,7 @@ export default function RequestDetailScreen() {
         {d.assignee ? ` · 担当者: ${d.assignee.name}` : ''}
       </Text>
 
-      <FlowSteps d={d} meId={me.id} selected={phase} onSelect={(ph) => setPicked(ph === live ? null : ph)} />
-      <StatusMap status={r.status} approvalTasks={r.approval_tasks} />
+      <StatusMap d={d} meId={me.id} selected={phase} onSelect={(ph) => setPicked(ph === live ? null : ph)} />
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <Text style={{ fontSize: 17, fontWeight: '600', color: C.fg }}>{PHASE_HEAD[phase]}</Text>
