@@ -580,47 +580,54 @@ export const DECISION_LABEL: Record<ReviewerDecision, string> = {
 export type FilterTone = 'yellow' | 'gray' | 'green' | 'orange' | 'pink' | 'purple' | 'blue' | 'red';
 
 /**
- * 一覧の段のタブ (並びはタブの順)。tone はタブの色で、状態のバッジと同じ色にそろえる
- * (申請/確認 = 緑、承認・マージ = 承認の青、完了 = 紫、見送り = 赤)
+ * 一覧の状態の絞り込み。流れの図の箱 (状態) ごとに 1 つで、図の箱を押して選ぶ。
+ * tone は状態のバッジと同じ色 (完了の濃い紫は、フィルターの色ではマージと同じ紫にする)
  */
 export const STATUS_FILTERS = [
-  { key: 'waiting', label: '申請/確認', tone: 'green' },
-  { key: 'to_review', label: '自分のレビュー待ち', tone: 'orange' },
-  { key: 'mine', label: '自分の申請', tone: 'pink' },
-  { key: 'approved', label: '承認・マージ', tone: 'blue' },
+  { key: 'draft', label: '下書き', tone: 'gray' },
+  { key: 'submitted', label: '申請/確認', tone: 'green' },
+  { key: 'approved', label: '承認', tone: 'blue' },
+  { key: 'merged', label: 'マージ', tone: 'purple' },
   { key: 'purchased', label: '完了', tone: 'purple' },
   { key: 'closed', label: '見送り', tone: 'red' },
-] as const satisfies readonly { key: string; label: string; tone: FilterTone }[];
+] as const satisfies readonly { key: RequestStatus; label: string; tone: FilterTone }[];
 export type StatusFilterKey = (typeof STATUS_FILTERS)[number]['key'];
-/** 段のタブは、詳細の3段の流れ (申請 → 承認 → 実行) と同じ段に分けて並べる */
-export const FILTER_STEPS: { title: string; keys: StatusFilterKey[] }[] = [
-  { title: '申請', keys: ['mine'] },
-  { title: '承認', keys: ['waiting', 'to_review', 'approved'] },
-  { title: '実行', keys: ['purchased', 'closed'] },
-];
 /**
- * 一覧の番の絞り込み。段のタブと掛け合わせる (段を選んでいなければ全段)。
- * 自分の番は「あなたの番」の印と同じ黄
+ * 一覧の番の絞り込み。図で選んだ状態と掛け合わせる (状態を選んでいなければすべての状態)。
+ * 自分の番は「あなたの番」の印と同じ黄。自分の申請・自分のレビュー待ちも、状態ではないのでここに置く
  */
 export const TURN_FILTERS = [
   { key: 'my_turn', label: '自分の番', tone: 'yellow' },
   { key: 'their_turn', label: '相手の番', tone: 'gray' },
+  { key: 'to_review', label: '自分のレビュー待ち', tone: 'orange' },
+  { key: 'mine', label: '自分の申請', tone: 'pink' },
   { key: 'all', label: 'すべて', tone: null },
 ] as const satisfies readonly { key: string; label: string; tone: FilterTone | null }[];
 export type TurnKey = (typeof TURN_FILTERS)[number]['key'];
-/** 稟議の一覧を開いたときの番 (段は選ばない = 全段の自分の番) */
+/** 稟議の一覧を開いたときの番 (状態は選ばない = すべての状態の自分の番) */
 export const DEFAULT_TURN: TurnKey = 'my_turn';
-/** 段のタブ・番の絞り込みの色 (「すべて」は色なし) */
+/** 状態・番の絞り込みの色 (「すべて」は色なし) */
 export function filterTone(key: StatusFilterKey | TurnKey): FilterTone | null {
   return [...STATUS_FILTERS, ...TURN_FILTERS].find((f) => f.key === key)?.tone ?? null;
 }
 /**
- * 一覧のタブの件数 (GET /requests/counts)。段のタブ (status) は選んでいる番を、番の絞り込み (turn) は選んでいる段を反映する。
- * 種類・ラベルの絞り込みはどちらにも反映する。status.all は全段
+ * 一覧の絞り込みの件数 (GET /requests/counts)。状態の件数 (status。図の箱に出す) は選んでいる番を、
+ * 番の件数 (turn) は選んでいる状態を反映する。種類・ラベルの絞り込みはどちらにも反映する。status.all はすべての状態
  */
 export interface RequestCounts {
   status: Record<StatusFilterKey | 'all', number>;
   turn: Record<TurnKey, number>;
+}
+
+/**
+ * 画面の引数 (ダッシュボードから開いたとき) の filter (状態)・turn (番) を読む。turn がないときは、状態もなければ自分の番 (稟議タブを開いたとき)、状態があればすべて。
+ * 古いリンク・通知のため、filter=waiting は申請/確認、filter=my_turn / their_turn / to_review / mine / all は、状態なし + その番として読む
+ */
+export function parseListFilter(filter?: string, turn?: string): { status: StatusFilterKey | null; turn: TurnKey } {
+  const key = filter === 'waiting' ? 'submitted' : filter;
+  const status = STATUS_FILTERS.find((f) => f.key === key)?.key ?? null;
+  const oldTurn = status ? undefined : TURN_FILTERS.find((f) => f.key === filter)?.key;
+  return { status, turn: TURN_FILTERS.find((f) => f.key === turn)?.key ?? oldTurn ?? (status ? 'all' : DEFAULT_TURN) };
 }
 
 // ---------------------------------------------------------------------------

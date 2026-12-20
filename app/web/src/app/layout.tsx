@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // 自分がレビューすべき申請の件数 (Review タブのバッジ) と、未読の通知の数 (ベル)
   const [toReview, unread] = user
     ? await Promise.all([
-        apiFetch<RequestListItem[]>('/requests?filter=to_review').then((x) => x.length).catch(() => 0),
+        apiFetch<RequestListItem[]>('/requests?turn=to_review').then((x) => x.length).catch(() => 0),
         apiFetch<{ unread: number }>('/notifications/unread-count').then((x) => x.unread).catch(() => 0),
       ])
     : [0, 0];

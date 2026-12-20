@@ -1,21 +1,30 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Pressable, RefreshControl, ScrollView, SectionList, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { apiFetch, clearToken, getToken, linkPreviewUrl } from '@/api';
 import { money, timeAgo } from '@/format';
 import { Button, C, s, StatusBadge, statusColor, toneColor } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
 import { FlowGuide } from '@/components/FlowGuide';
-import { DEFAULT_TURN, FILTER_STEPS, STATUS_FILTERS, TURN_FILTERS, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey, type TurnKey, type FilterTone } from '@/types';
+import { FlowFilter } from '@/components/FlowDiagram';
+import { DEFAULT_TURN, TURN_FILTERS, parseListFilter, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey, type TurnKey, type FilterTone } from '@/types';
 import { useTheme } from '@/theme';
 
 /** トップ: 申請一覧 + フィルター (README.md 8.6節) */
 export default function RequestsScreen() {
   useTheme();
   const [items, setItems] = useState<RequestListItem[]>([]);
-  // 段 (null = 全段) と番。開いたときは全段の自分の番
+  // 状態 (null = すべての状態) と番。開いたときはすべての状態の自分の番。
+  // ダッシュボードの図から開いたときは、引数 (filter・turn) の状態と番で開く
+  const params = useLocalSearchParams<{ filter?: string; turn?: string }>();
   const [status, setStatus] = useState<StatusFilterKey | null>(null);
   const [turn, setTurn] = useState<TurnKey>(DEFAULT_TURN);
+  useEffect(() => {
+    if (params.filter === undefined && params.turn === undefined) return;
+    const f = parseListFilter(params.filter, params.turn);
+    setStatus(f.status);
+    setTurn(f.turn);
+  }, [params.filter, params.turn]);
   // 種類で絞り込む (種類の ID)
   const [kind, setKind] = useState<string | null>(null);
   const [types, setTypes] = useState<RequestType[]>([]);
@@ -29,7 +38,7 @@ export default function RequestsScreen() {
       return next;
     });
   const [me, setMe] = useState<Me | null>(null);
-  // タブの件数 (段のタブには番を、番の絞り込みには段を反映する。種類はどちらにも)
+  // 件数 (図の箱 (状態) には番を、番の絞り込みには状態を反映する。種類はどちらにも)
   const [counts, setCounts] = useState<RequestCounts | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [token, setTokenState] = useState<string | null>(null);
@@ -63,7 +72,7 @@ export default function RequestsScreen() {
     router.replace('/');
   };
 
-  // 段のタブ・番の絞り込みのチップ 1つ。色で、選んでいるものはその色で塗り、ほかは色の点を付ける (「すべて」は色なし)
+  // 番の絞り込みのチップ 1つ。色で、選んでいるものはその色で塗り、ほかは色の点を付ける (「すべて」は色なし)
   const chip = (key: string, label: string, toneKey: FilterTone | null, on: boolean, onPress: () => void) => {
     const tone = toneKey ? toneColor(toneKey) : C.fg;
     return (
@@ -74,13 +83,6 @@ export default function RequestsScreen() {
         </Text>
       </Pressable>
     );
-  };
-  // 段のタブ。選んでいるタブをもう一度押すと、段の絞り込みを外す (全段)
-  const statusChip = (key: StatusFilterKey) => {
-    const f = STATUS_FILTERS.find((x) => x.key === key)!;
-    const on = key === status;
-    const label = `${f.label}${counts ? `（${counts.status[key]}）` : ''}${on ? ' ×' : ''}`;
-    return chip(key, label, f.tone, on, () => setStatus(on ? null : key));
   };
   const turnChip = (key: TurnKey) => {
     const f = TURN_FILTERS.find((x) => x.key === key)!;
@@ -129,25 +131,7 @@ export default function RequestsScreen() {
         </View>
       </View>
       <View style={{ gap: 6, paddingBottom: 8 }}>
-        {/* 1段目: 段のタブ (件数つき。詳細と同じ3段の流れの枠で段ごとに並べる) / 2段目: 絞り込み (番と種類) */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 6, alignItems: 'center' }}>
-          {FILTER_STEPS.map((g, i) => {
-            const on = status !== null && g.keys.includes(status);
-            return (
-              <View
-                key={g.title}
-                style={{
-                  flexDirection: 'row', alignItems: 'center', gap: 6, padding: 4, paddingLeft: 8,
-                  borderColor: on ? C.accent : C.border, borderWidth: 1, borderRadius: 8, backgroundColor: on ? C.accentSubtle : C.bg,
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: C.fg }}>{i + 1}. {g.title}</Text>
-                {g.keys.map(statusChip)}
-              </View>
-            );
-          })}
-        </ScrollView>
-        {/* 絞り込み: 番と種類を1つの枠に並べる。段のタブと掛け合わせる */}
+        {/* 絞り込み: 番と種類を1つの枠に並べる。図で選んだ状態と掛け合わせる (図は一覧の先頭) */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 4, paddingLeft: 8, borderColor: C.border, borderWidth: 1, borderRadius: 8, backgroundColor: C.bg }}>
             <Text style={{ fontSize: 12, fontWeight: '700', color: C.fg }}>絞り込み</Text>
@@ -168,6 +152,15 @@ export default function RequestsScreen() {
         sections={sections}
         keyExtractor={(i) => i.id}
         stickySectionHeadersEnabled={false}
+        // 状態の絞り込み: 流れの図の箱を押して選ぶ (件数つき)。一覧と一緒にスクロールする
+        ListHeaderComponent={
+          <View style={{ backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8, paddingVertical: 10, marginBottom: 10 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: C.fg, marginLeft: 10, marginBottom: 4 }}>
+              状態 <Text style={[s.ja, { fontWeight: '400' }]}>{status ? '選んだ箱をもう一度押すと外れます' : '箱を押すと、その状態で絞り込みます'}</Text>
+            </Text>
+            <FlowFilter counts={counts?.status ?? null} picked={status} onPick={setStatus} />
+          </View>
+        }
         contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
         ListEmptyComponent={

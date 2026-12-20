@@ -765,24 +765,26 @@ pub struct RequestCounts {
     pub turn: TurnCounts,
 }
 
-/// 段ごとの件数。all は全段
+/// 状態ごとの件数 (流れの図の箱に出す)。all は状態で絞り込まない件数
 #[derive(Debug, Serialize)]
 pub struct StatusCounts {
     pub all: i64,
-    pub waiting: i64,
-    pub to_review: i64,
-    pub mine: i64,
+    pub draft: i64,
+    pub submitted: i64,
     pub approved: i64,
+    pub merged: i64,
     pub purchased: i64,
     pub closed: i64,
 }
 
-/// 番ごとの件数。all は番で絞り込まない件数
+/// 番ごとの件数。all は番で絞り込まない件数。mine は自分の申請、to_review は自分のレビュー待ち
 #[derive(Debug, Serialize)]
 pub struct TurnCounts {
     pub all: i64,
     pub my_turn: i64,
     pub their_turn: i64,
+    pub mine: i64,
+    pub to_review: i64,
 }
 
 /// ラベル別の支出。label が None なら「ラベルなし」

@@ -11,6 +11,7 @@ import {
   type RequestCategory,
   type RequestDetail,
   type RequestKind,
+  type RequestStatus,
   type TimelineEntry,
   type UserRef,
   actorOf,
@@ -195,6 +196,22 @@ export function currentPhase(r: Pick<RequestDetail['request'], 'status' | 'merge
     case 'purchased': return 'act';
     case 'closed': return r.merged_at ? 'act' : r.submitted_at ? 'review' : 'request';
   }
+}
+
+/** 流れの図の箱 (状態) と、詳細の段。詳細では箱を押すと、その状態が入る段のやり取りを出す */
+export const PHASE_STATUSES: Record<FlowPhase, RequestStatus[]> = {
+  request: ['draft'],
+  review: ['submitted', 'approved'],
+  act: ['merged', 'purchased'],
+};
+
+/** 状態が入る段。見送りは、その稟議が止まった段 (見送りでない稟議では null) */
+export function phaseOfStatus(
+  status: RequestStatus,
+  r: Pick<RequestDetail['request'], 'status' | 'merged_at' | 'submitted_at'>,
+): FlowPhase | null {
+  if (status === 'closed') return r.status === 'closed' ? currentPhase(r) : null;
+  return FLOW_PHASES.find((ph) => PHASE_STATUSES[ph].includes(status)) ?? null;
 }
 
 /**

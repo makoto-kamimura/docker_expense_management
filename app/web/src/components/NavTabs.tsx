@@ -5,11 +5,13 @@ import { usePathname, useSearchParams } from 'next/navigation';
 /** GitHub の UnderlineNav 風タブ。現在地を下線で示す。 */
 export default function NavTabs({ toReview }: { toReview: number }) {
   const path = usePathname();
-  const filter = useSearchParams().get('filter');
+  const params = useSearchParams();
+  // レビューのタブは、番の「自分のレビュー待ち」 (以前のリンクの filter=to_review も同じ)
+  const review = params.get('turn') === 'to_review' || params.get('filter') === 'to_review';
   const tabs = [
     { href: '/dashboard', label: 'ダッシュボード', on: path.startsWith('/dashboard') },
-    { href: '/requests', label: '稟議', on: (path === '/requests' && filter !== 'to_review') || path.startsWith('/requests/') },
-    { href: '/requests?filter=to_review', label: 'レビュー', on: path === '/requests' && filter === 'to_review', count: toReview },
+    { href: '/requests', label: '稟議', on: (path === '/requests' && !review) || path.startsWith('/requests/') },
+    { href: '/requests?turn=to_review', label: 'レビュー', on: path === '/requests' && review, count: toReview },
     { href: '/chores', label: 'マイページ', on: path.startsWith('/chores') },
     { href: '/settings', label: '設定', on: path.startsWith('/settings') },
   ];

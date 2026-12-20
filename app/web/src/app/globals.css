@@ -348,16 +348,6 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .filter-row-label { flex: none; width: 2.5em; color: var(--muted); font-size: 12px; }
 .filter-count { margin-left: auto; }
-/* 段のタブを、詳細の3段の流れ (.ringi-flow) と同じ枠で段ごとに並べる。選んでいるタブがある段は背景と下線で示す */
-.filter-steps { margin: 0; }
-.filter-step { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; min-width: 0; border-bottom: 2px solid transparent; }
-.filter-steps .filters { flex-direction: column; align-items: flex-start; gap: 4px; }
-.filter-steps .ringi-flow-selected .filter-step { background: var(--accent-subtle); border-bottom-color: var(--accent-emphasis); }
-@media (max-width: 600px) {
-  .filter-step { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-  .filter-steps .filters { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; }
-  .filter-steps .ringi-flow-selected .filter-step { border-bottom-color: transparent; }
-}
 .list-filters .filters .counter { margin-left: 2px; }
 .list-filters .filters a.on .counter { background: var(--fg); color: var(--bg); }
 /* 段のタブ・番の絞り込みの色分け (STATUS_FILTERS・TURN_FILTERS の tone)。色の点と件数に、その色を付ける */
@@ -384,31 +374,10 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .detail-head .price { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .detail-sub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--muted); margin-bottom: 8px; }
 .detail-sub strong { color: var(--fg); font-weight: 600; }
-/* 3段の流れ (申請 → 承認 → 実行) */
-.ringi-flow { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow: hidden; }
-.ringi-flow-step { display: flex; min-width: 0; }
-.ringi-flow-step + .ringi-flow-step { border-left: 1px solid var(--border-muted); }
-.ringi-flow-current .ringi-flow-link { box-shadow: inset 0 3px 0 var(--attention-emphasis); }
-/* 段を押すと、その段の中身に切り替える。選んでいる段は背景と下線で示す */
-.ringi-flow-link { flex: 1; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; min-width: 0; color: inherit; border-bottom: 2px solid transparent; }
-.ringi-flow-link:hover { text-decoration: none; background: var(--subtle); }
-.ringi-flow-selected .ringi-flow-link { background: var(--accent-subtle); border-bottom-color: var(--accent-emphasis); }
-.ringi-flow-mark { width: 20px; height: 20px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex: none; margin-top: 1px; border: 1px solid var(--border); color: var(--muted); background: var(--subtle); }
-.ringi-flow-done .ringi-flow-mark { background: var(--open); border-color: transparent; color: #fff; }
-.ringi-flow-current .ringi-flow-mark { background: var(--attention-subtle); border-color: var(--attention-strong-border); color: var(--attention); }
-.ringi-flow-stopped .ringi-flow-mark { background: var(--closed); border-color: transparent; color: #fff; }
-.ringi-flow-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; }
-.ringi-flow-title { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; font-size: 14px; font-weight: 600; }
+/* 詳細の流れの図の下に出す、選んでいる段で動く人 */
 .ringi-flow-note { color: var(--muted); font-size: 12px; font-weight: 400; }
-.ringi-flow-todo .ringi-flow-title { color: var(--muted); }
-.ringi-flow-people { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ringi-flow-people { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
 .ringi-flow-person { display: inline-flex; align-items: center; gap: 4px; }
-@media (max-width: 600px) {
-  .ringi-flow { grid-template-columns: 1fr; }
-  .ringi-flow-step + .ringi-flow-step { border-left: 0; border-top: 1px solid var(--border-muted); }
-  .ringi-flow-current .ringi-flow-link { box-shadow: inset 3px 0 0 var(--attention-emphasis); }
-  .ringi-flow-selected .ringi-flow-link { border-bottom-color: transparent; }
-}
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 256px; gap: 24px; }
 @media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } }
 .side-section { padding: 16px 0; border-bottom: 1px solid var(--border-muted); font-size: 12px; }
@@ -506,7 +475,12 @@ dialog.flow-guide { max-width: 1080px; }
 .flow-guide-head h2 { margin: 0; font-size: 20px; }
 .flow-guide-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .flow-guide-body { padding: 16px 24px 24px; }
-.flow-guide-body svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: inherit; }
+/* 流れの図 (FlowDiagram)。図の箱の上に、押せるリンクを重ねる */
+.flow-diagram { position: relative; margin: 0 auto; }
+.flow-diagram > svg { display: block; width: 100%; height: auto; font-family: inherit; }
+.flow-diagram-hit { position: absolute; border-radius: 14px; }
+.flow-diagram-hit:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); text-decoration: none; }
+.flow-diagram-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .flow-guide-narrow { display: none !important; max-width: 358px; }
 .flow-guide-foot { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .flow-guide-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
@@ -517,23 +491,29 @@ dialog.flow-guide { max-width: 1080px; }
   .flow-guide-body { padding: 16px; }
 }
 
-/* 稟議の詳細の流れの図 (今の状態と、次に移れる状態) */
+/* 稟議の詳細の流れの図 (今の状態と、次に移れる状態。箱を押して段を切り替える) */
 .status-map { margin: 0 0 16px; }
-.status-map-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; min-height: 44px; cursor: pointer; list-style: none; background: var(--subtle); border-radius: 6px; }
-.status-map[open] > .status-map-head { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; }
-.status-map-head::-webkit-details-marker { display: none; }
-.status-map-head::before { content: "▸"; font-size: 10px; color: var(--muted); }
-.status-map[open] > .status-map-head::before { content: "▾"; }
+.status-map-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; min-height: 44px; background: var(--subtle); border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; }
 .status-map-title { font-weight: 600; }
 .status-map-now { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .status-map-body { padding: 16px 24px 12px; }
-.status-map-body svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: inherit; }
 .status-map-wide { max-width: 760px; }
-.status-map-narrow { display: none !important; max-width: 300px; }
+.status-map-narrow { display: none !important; max-width: 280px; }
+.status-map-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px; border-top: 1px solid var(--border-muted); }
+.status-map-phase { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-weight: 600; }
+.status-map-hint { margin-left: auto; }
+/* 一覧・ダッシュボードの、状態で絞り込む流れの図 (箱に件数) */
+.flow-filter { display: flex; flex-direction: column; gap: 4px; }
+.flow-filter-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.flow-filter-head h2 { margin: 0; font-size: 14px; }
+.flow-filter-wide { width: 100%; max-width: 680px; }
+.flow-filter-narrow { display: none !important; width: 100%; max-width: 250px; }
+.dash-flow { padding: 12px 16px 16px; margin-bottom: 24px; }
 @media (max-width: 720px) {
-  .status-map-wide { display: none !important; }
-  .status-map-narrow { display: block !important; }
+  .status-map-wide, .flow-filter-wide { display: none !important; }
+  .status-map-narrow, .flow-filter-narrow { display: block !important; }
   .status-map-body { padding: 12px 16px; }
+  .status-map-hint { margin-left: 0; }
 }
 
 /* ダッシュボード */

@@ -19,7 +19,6 @@ import ChoreBadges from '@/components/ChoreBadges';
 import ContributionGraph from '@/components/ContributionGraph';
 import DeleteRequestButton from '@/components/DeleteRequestButton';
 import Markdown from '@/components/Markdown';
-import FlowSteps from '@/components/FlowSteps';
 import StatusMap from '@/components/StatusMap';
 import AssigneePicker from '@/components/AssigneePicker';
 import AutoRefresh from '@/components/AutoRefresh';
@@ -88,8 +87,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
     <div>
       <RequestHeader d={d} canRequest={user.can_request} />
       <RequestTabs id={r.id} active="conversation" d={d} />
-      <FlowSteps d={d} meId={user.id} selected={phase} />
-      <StatusMap r={r} />
+      <StatusMap d={d} meId={user.id} selected={phase} />
       {/* 相手のコメントや操作が、開いたままの画面にも出るように読み直す */}
       <AutoRefresh />
 
