@@ -258,7 +258,19 @@ function Frame({
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   return (
     <div className={`flow-diagram ${className}`}>
-      <svg viewBox={`0 0 ${width} ${height}`} overflow="visible" role="img" aria-label={describe(focus)}>
+      {/*
+        幅・高さと縦横の比を明示する。flex の中で width: 100% / height: auto にしたとき、
+        Safari は viewBox から高さを決めず (既定の 150px ほどになり)、図が枠からはみ出すため
+      */}
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width={width}
+        height={height}
+        style={{ aspectRatio: `${width} / ${height}` }}
+        overflow="visible"
+        role="img"
+        aria-label={describe(focus)}
+      >
         {children}
       </svg>
       {nav &&
