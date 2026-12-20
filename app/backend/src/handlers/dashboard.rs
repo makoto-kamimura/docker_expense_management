@@ -16,8 +16,8 @@ pub async fn get(State(state): State<AppState>, AuthUser(me): AuthUser) -> ApiRe
         .await?;
     let (total, waiting, mine, approved, purchased, spending): (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
         "SELECT COUNT(*) FILTER (WHERE status <> 'draft'),
-                COUNT(*) FILTER (WHERE status IN ('submitted', 'under_review')),
-                COUNT(*) FILTER (WHERE status IN ('submitted', 'under_review') AND EXISTS (
+                COUNT(*) FILTER (WHERE status = 'submitted'),
+                COUNT(*) FILTER (WHERE status = 'submitted' AND EXISTS (
                     SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = $2)),
                 COUNT(*) FILTER (WHERE status IN ('approved', 'merged')),
                 COUNT(*) FILTER (WHERE status = 'purchased'),

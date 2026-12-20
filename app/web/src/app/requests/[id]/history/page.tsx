@@ -13,15 +13,15 @@ type EventEntry = Extract<TimelineEntry, { type: 'event' }>;
 const EVENT_ICON: Record<string, IconName> = {
   created: 'pencil',
   updated: 'pencil',
-  submitted: 'pr',
+  submitted: 'send',
   resubmitted: 'redo',
   started_review: 'eye',
   changes_requested: 'redo',
-  approved: 'check',
-  rejected: 'x',
+  approved: 'stamp',
+  rejected: 'stop',
   merged: 'merge',
-  purchased: 'bag',
-  withdrawn: 'pr-closed',
+  purchased: 'check-circle',
+  withdrawn: 'stop',
   reopened: 'pr',
   branched: 'branch',
   attachment_added: 'paperclip',
@@ -49,7 +49,7 @@ export default async function HistoryPage(props: { params: Promise<{ id: string 
 
   return (
     <div>
-      <RequestHeader d={d} canRequest={user.can_request} meId={user.id} />
+      <RequestHeader d={d} canRequest={user.can_request} />
       <RequestTabs id={r.id} active="history" d={d} />
 
       {groups.length === 0 && <p className="muted">履歴はまだありません。</p>}

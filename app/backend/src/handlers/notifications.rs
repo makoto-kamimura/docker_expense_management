@@ -25,12 +25,10 @@ const LIST_LIMIT: i64 = 50;
 pub enum Notify {
     /// 申請 (→ レビュアー)
     ReviewRequested,
-    /// 再確認の依頼のあとの再申請 (→ レビュアー)
-    Resubmitted,
+    /// 申請/確認の間に、申請者が内容を直した (→ レビュアー)
+    Revised,
     /// 再オープン (→ 申請者・レビュアー・担当者)
     Reopened,
-    /// 再確認の依頼 (→ 申請者)
-    ChangesRequested,
     /// 承認 (→ 申請者)
     Approved,
     /// 却下 (→ 申請者)
@@ -51,9 +49,8 @@ impl Notify {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReviewRequested => "review_requested",
-            Self::Resubmitted => "resubmitted",
+            Self::Revised => "revised",
             Self::Reopened => "reopened",
-            Self::ChangesRequested => "changes_requested",
             Self::Approved => "approved",
             Self::Rejected => "rejected",
             Self::Merged => "merged",
@@ -76,8 +73,8 @@ pub struct Parties<'a> {
 /// 通知を受け取る人。操作した本人には送らない。返事のお願いと返事は宛先を指定するので、ここでは誰にも送らない
 pub fn recipients(kind: Notify, parties: &Parties, actor_id: Uuid) -> Vec<Uuid> {
     let (to_requester, to_reviewers, to_assignee) = match kind {
-        Notify::ReviewRequested | Notify::Resubmitted => (false, true, false),
-        Notify::ChangesRequested | Notify::Approved | Notify::Rejected => (true, false, false),
+        Notify::ReviewRequested | Notify::Revised => (false, true, false),
+        Notify::Approved | Notify::Rejected => (true, false, false),
         Notify::Reopened | Notify::Merged => (true, true, true),
         Notify::Assigned => (false, false, true),
         Notify::Purchased => (true, true, false),
@@ -104,8 +101,10 @@ pub fn message(kind: &str, actor: Option<&str>) -> String {
     let who = actor.unwrap_or("メンバー");
     match kind {
         "review_requested" => format!("{who} からレビューの依頼があります"),
-        "resubmitted" => format!("{who} が内容を見直して再申請しました"),
+        "revised" => format!("{who} が内容を直しました"),
         "reopened" => format!("{who} が稟議を再オープンしました"),
+        // 再確認の依頼をなくす前の通知 (一覧に残っているものを表示するため)
+        "resubmitted" => format!("{who} が内容を見直して再申請しました"),
         "changes_requested" => format!("{who} から確認の依頼があります"),
         "approved" => format!("{who} が承認しました"),
         "rejected" => format!("{who} が却下しました"),
@@ -302,7 +301,7 @@ mod tests {
         let reviewers = [a, b];
         let p = parties(requester, &reviewers, Some(Uuid::new_v4()));
         assert_eq!(recipients(Notify::ReviewRequested, &p, requester), sorted(vec![a, b]));
-        assert_eq!(recipients(Notify::Resubmitted, &p, requester), sorted(vec![a, b]));
+        assert_eq!(recipients(Notify::Revised, &p, requester), sorted(vec![a, b]));
     }
 
     #[test]
@@ -310,7 +309,7 @@ mod tests {
         let (requester, a) = (Uuid::new_v4(), Uuid::new_v4());
         let reviewers = [a];
         let p = parties(requester, &reviewers, Some(Uuid::new_v4()));
-        for kind in [Notify::ChangesRequested, Notify::Approved, Notify::Rejected] {
+        for kind in [Notify::Approved, Notify::Rejected] {
             assert_eq!(recipients(kind, &p, a), vec![requester], "{kind:?}");
         }
     }
@@ -357,6 +356,8 @@ mod tests {
 
     #[test]
     fn message_names_the_actor() {
+        assert_eq!(message("revised", Some("パパ")), "パパ が内容を直しました");
+        // 以前の通知も読める
         assert_eq!(message("changes_requested", Some("ママ")), "ママ から確認の依頼があります");
         assert_eq!(message("approved", None), "メンバー が承認しました");
         assert_eq!(message("assigned", Some("ママ")), "ママ があなたを担当者にしました");

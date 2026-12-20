@@ -203,7 +203,7 @@ function RequestRow({ r, types }: { r: RequestListItem; types: RequestType[] }) 
       <div className="req-main">
         <Link href={`/requests/${r.id}`} className="req-title">{r.title}</Link>
         <div className="req-meta">
-          <StatusBadge status={r.status} kind={r.kind} small viewer={r.viewer_role} myTurn={r.my_turn} asked={r.asked_to_reply} />
+          <StatusBadge status={r.status} small myTurn={r.my_turn} asked={r.asked_to_reply} />
           <span>
             {r.requester_name} の申請
             {r.reviewer_names.length > 0 && <> · レビュアー: {r.reviewer_names.join('、')}</>}
@@ -252,11 +252,11 @@ function LinkedRequests({ r, types }: { r: RequestListItem; types: RequestType[]
 function LinkedRow({ x, types }: { x: LinkedRequest; types: RequestType[] }) {
   return (
     <div className="req-link">
-      <span className={`icon-${STATUS_GROUP[x.status]}`} title={statusLabel(x.kind, x.status)}>
+      <span className={`icon-${STATUS_GROUP[x.status]}`} title={statusLabel(x.status)}>
         <Octicon name={statusIcon(x.status)} size={12} />
       </span>
       <Link href={`/requests/${x.id}`}>{typeOf(types, x.type_id, x.kind).icon} {x.title}</Link>
-      <span className="muted">{x.requester_name} · {statusLabel(x.kind, x.status)} · {money(x.actual_price ?? x.price, x.currency)}</span>
+      <span className="muted">{x.requester_name} · {statusLabel(x.status)} · {money(x.actual_price ?? x.price, x.currency)}</span>
     </div>
   );
 }

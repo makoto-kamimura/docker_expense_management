@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { STATUS_GROUP, statusHint, statusLabel, type FilterTone, type RequestKind, type RequestStatus, type ViewerRole } from '@/types';
+import { STATUS_GROUP, statusHint, statusLabel, type FilterTone, type RequestStatus } from '@/types';
 
 // Web (globals.css) と同じ GitHub (Primer) の配色。ライト / ダークの2組を持ち、applyPalette で切り替える
 const LIGHT = {
@@ -25,6 +25,8 @@ const LIGHT = {
   successBorder: '#4ac26b',
   doneSubtle: '#fbefff',
   doneBorder: '#c297ff',
+  /** 完了 (濃い紫。マージの紫と見分ける) */
+  complete: '#512a97',
   attentionSubtle: '#fff8c5',
   attentionBorder: '#d4a72c',
   attentionBorderMuted: '#d4a72c66',
@@ -60,6 +62,7 @@ const DARK: Palette = {
   successBorder: '#238636',
   doneSubtle: '#ab7df826',
   doneBorder: '#8957e5',
+  complete: '#6e40c9',
   attentionSubtle: '#bb800926',
   attentionBorder: '#bb8009',
   attentionBorderMuted: '#bb800966',
@@ -78,9 +81,9 @@ export function applyPalette(scheme: 'light' | 'dark') {
   Object.assign(s, StyleSheet.create(makeStyles()));
 }
 
-// GitHub の PR 状態色: Open = 緑 / Draft = 灰 / Merged = 紫 / Closed = 赤
+// 状態の色: 下書き = 灰 / 申請/確認 = 緑 / 承認 = 青 / マージ = 紫 / 完了 = 濃い紫 / 見送り = 赤
 export function statusColor(status: RequestStatus): string {
-  const group = { open: C.green, draft: C.gray, merged: C.purple, done: C.accent, closed: C.closed };
+  const group = { draft: C.gray, open: C.green, approved: C.accent, merged: C.purple, done: C.complete, closed: C.closed };
   return group[STATUS_GROUP[status]];
 }
 
@@ -93,24 +96,19 @@ export function toneColor(tone: FilterTone): string {
   return color[tone];
 }
 
-/**
- * viewer を渡すと再確認の依頼を立場に合わせた名前 (確認依頼あり / 確認待ち) にし、myTurn なら「あなたの番」、
- * asked なら「返事のお願い」を添える
- */
-export function StatusBadge({ status, kind = 'purchase', hint, viewer, myTurn, asked }: {
+/** 状態のラベル。myTurn なら「あなたの番」、asked なら「返事のお願い」を添える */
+export function StatusBadge({ status, hint, myTurn, asked }: {
   status: RequestStatus;
-  kind?: RequestKind;
   hint?: boolean;
-  viewer?: ViewerRole;
   myTurn?: boolean;
   asked?: boolean;
 }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <Text style={[s.status, { backgroundColor: statusColor(status) }]}>{statusLabel(kind, status, viewer)}</Text>
+      <Text style={[s.status, { backgroundColor: statusColor(status) }]}>{statusLabel(status)}</Text>
       {myTurn && <TurnChip />}
       {asked && <TurnChip label="↩ 返事のお願い" />}
-      {hint && <Text style={s.ja}>{statusHint(status, viewer)}</Text>}
+      {hint && <Text style={s.ja}>{statusHint(status)}</Text>}
     </View>
   );
 }

@@ -5,6 +5,7 @@ import { apiFetch, clearToken, getToken, linkPreviewUrl } from '@/api';
 import { money, timeAgo } from '@/format';
 import { Button, C, s, StatusBadge, statusColor, toneColor } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
+import { FlowGuide } from '@/components/FlowGuide';
 import { DEFAULT_TURN, FILTER_STEPS, STATUS_FILTERS, TURN_FILTERS, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey, type TurnKey, type FilterTone } from '@/types';
 import { useTheme } from '@/theme';
 
@@ -112,6 +113,7 @@ export default function RequestsScreen() {
           <Button title="ダッシュボード" size="sm" onPress={() => router.push('/dashboard')} />
           <Button title="マイページ" size="sm" onPress={() => router.push('/chores')} />
           <NotificationButton />
+          <FlowGuide />
           {me?.can_request && (
             // 種類はフォームで選ぶ (絞り込み中の種類があれば初期値にする)
             // 狭い画面で文字が縦に折り返さないよう、記号にして右端に置く
@@ -205,7 +207,7 @@ export default function RequestsScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '700', color: C.fg }}>{money(item.actual_price ?? item.price, item.currency)}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <StatusBadge status={item.status} kind={item.kind} viewer={item.viewer_role} myTurn={item.my_turn} asked={item.asked_to_reply} />
+                <StatusBadge status={item.status} myTurn={item.my_turn} asked={item.asked_to_reply} />
                 <Text style={s.muted}>
                   {item.requester_name} の申請 · レビュアー: {item.reviewer_names.join('、') || '—'}
                   {item.assignee_name ? ` · 担当: ${item.assignee_name}` : ''}
@@ -237,7 +239,7 @@ function Linked({ item, types, open, onToggle }: { item: RequestListItem; types:
         {typeOf(types, x.type_id, x.kind).icon} {x.title}
       </Text>
       <Text style={[s.muted, { fontSize: 12 }]}>
-        {x.requester_name} · {statusLabel(x.kind, x.status)} · {money(x.actual_price ?? x.price, x.currency)}
+        {x.requester_name} · {statusLabel(x.status)} · {money(x.actual_price ?? x.price, x.currency)}
       </Text>
     </Pressable>
   );

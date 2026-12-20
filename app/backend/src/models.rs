@@ -11,16 +11,17 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Optio
 // Enums
 // ---------------------------------------------------------------------------
 
-/// Draft → Submitted → Under Review ⇄ Changes Needed → Approved → Merged → Purchased
-/// (いつでも Closed = 却下・取り下げ)
+/// Draft (下書き) → Submitted (申請/確認) → Approved (承認) → Merged (マージ) → Purchased (完了)
+/// (申請のあとはいつでも Closed = 見送り。却下・取り下げ)
+///
+/// DB の型 `request_status` には、以前の `under_review` と `changes_needed` が残っている
+/// (enum の値は消せないため)。どちらも起動時に `submitted` へ移すので、行には現れない。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
 #[sqlx(type_name = "request_status", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum RequestStatus {
     Draft,
     Submitted,
-    UnderReview,
-    ChangesNeeded,
     Approved,
     Merged,
     Purchased,
@@ -28,13 +29,13 @@ pub enum RequestStatus {
 }
 
 impl RequestStatus {
-    /// Requester が内容を編集できる状態
+    /// Requester が内容を編集できる状態 (申請/確認の間も、コメントを受けて直せる)
     pub fn is_editable(self) -> bool {
-        matches!(self, Self::Draft | Self::ChangesNeeded)
+        matches!(self, Self::Draft | Self::Submitted)
     }
     /// Reviewer の判定待ち
     pub fn is_in_review(self) -> bool {
-        matches!(self, Self::Submitted | Self::UnderReview)
+        self == Self::Submitted
     }
     pub fn is_finished(self) -> bool {
         matches!(self, Self::Purchased | Self::Closed)
@@ -75,7 +76,6 @@ pub enum RequestKind {
 pub enum ReviewerDecision {
     Pending,
     Approved,
-    ChangesRequested,
     Rejected,
 }
 
@@ -375,7 +375,6 @@ pub struct Permissions {
     pub can_edit: bool,
     pub can_submit: bool,
     pub can_approve: bool,
-    pub can_request_changes: bool,
     pub can_reject: bool,
     pub can_merge: bool,
     pub can_mark_purchased: bool,
@@ -818,10 +817,10 @@ pub struct Dashboard {
 #[derive(Debug, Serialize)]
 pub struct NotificationItem {
     pub id: Uuid,
-    /// review_requested / resubmitted / reopened / changes_requested / approved / rejected / merged /
-    /// assigned / purchased / reply_requested / replied
+    /// review_requested / revised / reopened / approved / rejected / merged / assigned / purchased /
+    /// reply_requested / replied (以前の resubmitted / changes_requested も、記録としては残っている)
     pub kind: String,
-    /// 画面に出す文面 (例: 「ママ から確認の依頼があります」)
+    /// 画面に出す文面 (例: 「ママ が承認しました」)
     pub message: String,
     pub request_id: Uuid,
     pub request_title: String,

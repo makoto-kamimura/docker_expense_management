@@ -55,6 +55,7 @@ export default function RequestForm({
   selfId,
   currency,
   onSave,
+  canSubmit = true,
 }: {
   initial?: RequestDetail;
   /** 新規作成時の型 (種類の指定がないとき、この型の最初の種類にする) */
@@ -70,6 +71,8 @@ export default function RequestForm({
   currency: string;
   /** submit=true なら保存後に申請する */
   onSave: (payload: RequestPayload, submit: boolean) => Promise<void>;
+  /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
+  canSubmit?: boolean;
 }) {
   const r = initial?.request;
   // グループの種類 (表示中のものと、編集中の稟議に付いているもの) から選ぶ
@@ -349,9 +352,19 @@ export default function RequestForm({
       </Card>
 
       <View style={{ gap: 8 }}>
-        <Button title="プッシュ&プルリクエスト(レビュー依頼)" variant="primary" onPress={() => save(true)} disabled={!title.trim() || !!busy} busy={busy === 'submit'} />
-        {missing.length > 0 && <Text style={s.muted}>レビューを依頼するには: {missing.join('、')} を入力してください</Text>}
-        <Button title="コミット(下書き保存)" onPress={() => save(false)} disabled={!title.trim() || !!busy} busy={busy === 'save'} />
+        {canSubmit && (
+          <>
+            <Button title="プッシュ&プルリクエスト(レビュー依頼)" variant="primary" onPress={() => save(true)} disabled={!title.trim() || !!busy} busy={busy === 'submit'} />
+            {missing.length > 0 && <Text style={s.muted}>レビューを依頼するには: {missing.join('、')} を入力してください</Text>}
+          </>
+        )}
+        <Button
+          title={canSubmit ? 'コミット(下書き保存)' : 'コミット(変更を保存)'}
+          variant={canSubmit ? undefined : 'primary'}
+          onPress={() => save(false)}
+          disabled={!title.trim() || !!busy}
+          busy={busy === 'save'}
+        />
       </View>
     </ScrollView>
   );

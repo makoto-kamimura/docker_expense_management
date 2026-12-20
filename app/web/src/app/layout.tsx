@@ -11,6 +11,7 @@ import NavTabs from '@/components/NavTabs';
 import ThemeSwitch from '@/components/ThemeSwitch';
 import { THEME_COOKIE, parseTheme } from '@/lib/theme';
 import Octicon from '@/components/Octicon';
+import FlowGuide from '@/components/FlowGuide';
 import type { RequestListItem } from '@/lib/types';
 
 export const metadata: Metadata = {
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <ThemeSwitch initial={theme} />
                 {user ? (
                   <>
+                    <FlowGuide />
                     <a
                       href="/notifications"
                       className={`bell${unread ? ' bell-on' : ''}`}

@@ -297,7 +297,7 @@ async fn seed_requests(state: &AppState, family_id: Uuid) -> anyhow::Result<()> 
     let (camera,) = insert(
         "グループ旅行用の新しいカメラ",
         "グループ旅行やアウトドアで使うカメラが欲しいです。\n今のカメラは8年以上前のもので、バッテリーがすぐ切れてしまいます。",
-        128_000, "Amazon", "ソニー α6400 レンズキット", "https://www.amazon.co.jp/", "electronics", "under_review",
+        128_000, "Amazon", "ソニー α6400 レンズキット", "https://www.amazon.co.jp/", "electronics", "submitted",
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -311,7 +311,7 @@ async fn seed_requests(state: &AppState, family_id: Uuid) -> anyhow::Result<()> 
     let (pc,) = insert(
         "ゲーミングPC",
         "ゲームと動画編集に使いたいです。",
-        250_000, "ドスパラ", "BTO カスタムモデル", "https://www.dospara.co.jp/", "hobby", "changes_needed",
+        250_000, "ドスパラ", "BTO カスタムモデル", "https://www.dospara.co.jp/", "hobby", "submitted",
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -325,10 +325,6 @@ async fn seed_requests(state: &AppState, family_id: Uuid) -> anyhow::Result<()> 
     }
     sqlx::query("UPDATE request_reviewers SET decision = 'approved', decided_at = now() - interval '1 day' WHERE request_id = $1")
         .bind(coffee)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("UPDATE request_reviewers SET decision = 'changes_requested', decided_at = now() - interval '1 day' WHERE request_id = $1")
-        .bind(pc)
         .execute(&mut *tx)
         .await?;
     for (id, name, price, url) in [
@@ -348,16 +344,14 @@ async fn seed_requests(state: &AppState, family_id: Uuid) -> anyhow::Result<()> 
     }
 
     // Activity (時刻をずらして流れを再現する)
-    let events: [(Uuid, Uuid, &str, &str); 9] = [
+    let events: [(Uuid, Uuid, &str, &str); 7] = [
         (camera, dad, "created", "4 days"),
         (camera, dad, "submitted", "3 days"),
-        (camera, mom, "started_review", "2 days"),
         (coffee, dad, "created", "4 days"),
         (coffee, dad, "submitted", "3 days"),
         (coffee, mom, "approved", "1 day"),
         (coffee, mom, "merged", "12 hours"),
         (pc, dad, "submitted", "3 days"),
-        (pc, mom, "changes_requested", "1 day"),
     ];
     for (id, uid, action, ago) in events {
         sqlx::query(
@@ -401,6 +395,18 @@ async fn seed_requests(state: &AppState, family_id: Uuid) -> anyhow::Result<()> 
           ORDER BY c.created_at LIMIT 1",
     )
     .bind(camera)
+    .bind(dad)
+    .bind(mom)
+    .execute(&mut *tx)
+    .await?;
+    // ゲーミングPC は、ママが安い候補との比較をパパに頼んでいる (直してほしいことは返事のお願いで伝える。パパの番)
+    sqlx::query(
+        "INSERT INTO reply_requests (request_id, comment_id, user_id, created_at)
+         SELECT c.request_id, c.id, $2, c.created_at
+           FROM comments c WHERE c.request_id = $1 AND c.user_id = $3
+          ORDER BY c.created_at LIMIT 1",
+    )
+    .bind(pc)
     .bind(dad)
     .bind(mom)
     .execute(&mut *tx)

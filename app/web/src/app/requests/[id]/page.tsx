@@ -20,14 +20,14 @@ import ContributionGraph from '@/components/ContributionGraph';
 import DeleteRequestButton from '@/components/DeleteRequestButton';
 import Markdown from '@/components/Markdown';
 import FlowSteps from '@/components/FlowSteps';
+import StatusMap from '@/components/StatusMap';
 import AssigneePicker from '@/components/AssigneePicker';
 import AutoRefresh from '@/components/AutoRefresh';
 
 const DECISION_ICON: Record<ReviewerDecision, IconName> = {
   pending: 'dot',
-  approved: 'check',
-  changes_requested: 'redo',
-  rejected: 'x',
+  approved: 'stamp',
+  rejected: 'stop',
 };
 
 /** 3段の流れで選んだ段の見出し */
@@ -41,13 +41,13 @@ const PHASE_HEAD: Record<FlowPhase, string> = {
 function RefRow({ r, types }: { r: RequestRef; types: RequestType[] }) {
   return (
     <div className="person" style={{ alignItems: 'flex-start', fontWeight: 400 }}>
-      <span className={`icon-${STATUS_GROUP[r.status]}`} title={statusLabel(r.kind, r.status)} style={{ marginTop: 1 }}>
+      <span className={`icon-${STATUS_GROUP[r.status]}`} title={statusLabel(r.status)} style={{ marginTop: 1 }}>
         <Octicon name={statusIcon(r.status)} size={14} />
       </span>
       <span>
         <Link href={`/requests/${r.id}`} style={{ fontWeight: 600 }}>{typeOf(types, r.type_id, r.kind).icon} {r.title}</Link>
         <br />
-        <span className="muted">#{r.id.slice(0, 7)} · {r.requester_name} · {statusLabel(r.kind, r.status)}</span>
+        <span className="muted">#{r.id.slice(0, 7)} · {r.requester_name} · {statusLabel(r.status)}</span>
       </span>
     </div>
   );
@@ -86,9 +86,10 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
 
   return (
     <div>
-      <RequestHeader d={d} canRequest={user.can_request} meId={user.id} />
+      <RequestHeader d={d} canRequest={user.can_request} />
       <RequestTabs id={r.id} active="conversation" d={d} />
       <FlowSteps d={d} meId={user.id} selected={phase} />
+      <StatusMap r={r} />
       {/* 相手のコメントや操作が、開いたままの画面にも出るように読み直す */}
       <AutoRefresh />
 

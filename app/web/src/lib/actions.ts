@@ -170,10 +170,10 @@ export async function deleteRequestAction(id: string) {
   redirect('/requests');
 }
 
-/** 詳細画面のボタン操作 (submit / approve / request-changes / reject / merge / close) */
+/** 詳細画面のボタン操作 (submit / approve / reject / merge / close / reopen) */
 export async function requestActionAction(
   id: string,
-  action: 'submit' | 'approve' | 'request-changes' | 'reject' | 'merge' | 'close' | 'reopen',
+  action: 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen',
   comment?: string,
 ): Promise<Result> {
   const r = await attempt(() =>

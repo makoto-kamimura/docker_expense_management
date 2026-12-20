@@ -23,8 +23,8 @@ export default async function EditRequestPage(props: { params: Promise<{ id: str
   return (
     <div style={{ maxWidth: 860 }}>
       <h1>稟議の編集</h1>
-      {r.status === 'changes_needed' && (
-        <div className="notice">コメントをもとに内容を更新し、<strong>プッシュ&プルリクエスト(レビュー依頼)</strong>を押してください。</div>
+      {r.status === 'submitted' && (
+        <div className="notice">レビュー中の稟議です。保存すると、変更履歴に残り、レビュアーに知らせます。</div>
       )}
       <RequestForm
         action={saveRequestAction.bind(null, r.id)}
@@ -34,6 +34,7 @@ export default async function EditRequestPage(props: { params: Promise<{ id: str
         selfId={user.id}
         currency={r.currency}
         defaults={draftFromDetail(d)}
+        canSubmit={r.status === 'draft'}
       />
     </div>
   );

@@ -36,7 +36,7 @@ export default async function SummaryPage(props: { params: Promise<{ id: string 
           <div className="eyebrow">{t.eyebrow} · {d.family_name}</div>
           <h1 className="slide-title">{r.title}</h1>
           <div className="cover-amount">{money(r.price, r.currency)}</div>
-          <StatusBadge status={r.status} kind={r.kind} hint />
+          <StatusBadge status={r.status} hint />
           <dl className="cover-meta">
             <div><dt>申請者</dt><dd>{d.requester.name}</dd></div>
             <div><dt>レビュアー</dt><dd>{d.reviewers.map((x) => x.name).join('、') || '—'}</dd></div>
@@ -135,7 +135,7 @@ export default async function SummaryPage(props: { params: Promise<{ id: string 
 
         <div>
           <h2 className="slide-heading">判定</h2>
-          <StatusBadge status={r.status} kind={r.kind} hint />
+          <StatusBadge status={r.status} hint />
           <dl className="cover-meta">
             {d.reviewers.map((x) => (
               <div key={x.id}><dt>{x.name}</dt><dd>{DECISION_LABEL[x.decision]}</dd></div>
