@@ -794,3 +794,13 @@ a.label-chip:hover { text-decoration: none; filter: brightness(0.95); }
 /* 承認したらしてほしいこと (承認ダイアログ・マージボックス) */
 .tasks-note { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
 
+/* AI との連携 (設定。README 6.3 節) */
+.mcp-section + .mcp-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.mcp-choices { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.mcp-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+.mcp-table th, .mcp-table td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+.mcp-table th { color: var(--muted); font-weight: 500; border-top: 0; }
+.mcp-token { word-break: break-all; flex: 1; }
+.mcp-example { white-space: pre-wrap; word-break: break-all; background: var(--neutral-muted); padding: 8px 12px; border-radius: 6px; font-size: 12px; margin: 2px 0 0; }
+.error-text { color: var(--danger); }
+.ai-badge { margin-left: 6px; vertical-align: 1px; }

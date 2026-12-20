@@ -202,7 +202,8 @@ export interface PendingReply {
 }
 
 export type TimelineEntry =
-  | { type: 'comment'; id: string; user: UserRef | null; body: string; asked: ReplyAsk[]; created_at: string }
+  /** via: AI アシスタント (MCP) から書いたものは 'mcp' */
+  | { type: 'comment'; id: string; user: UserRef | null; body: string; asked: ReplyAsk[]; via?: string | null; created_at: string }
   | {
       type: 'event';
       id: string;
@@ -779,4 +780,28 @@ export interface NotificationItem {
 export interface NotificationList {
   unread: number;
   items: NotificationItem[];
+}
+
+/** 設定の「AI との連携」(GET /me/mcp。README 6.3 節) */
+export type McpAccess = 'off' | 'read' | 'read_write';
+
+export interface McpSettings {
+  enabled: boolean;
+  demo: boolean;
+  access: McpAccess;
+  endpoint: string;
+  server_name: string;
+  oauth: boolean;
+  sso_linked: boolean;
+  tokens: {
+    id: string;
+    name: string;
+    permission: 'read' | 'read_write';
+    created_at: string;
+    last_used_at: string | null;
+    expires_at: string;
+    expired: boolean;
+  }[];
+  max_tokens: number;
+  recent_calls: { at: string; tool: string; title: string; ok: boolean; error_code: string | null }[];
 }

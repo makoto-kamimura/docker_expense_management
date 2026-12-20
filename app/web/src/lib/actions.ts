@@ -101,6 +101,41 @@ export async function unlinkSsoAction() {
   revalidatePath('/settings');
 }
 
+// ---------------------------------------------------------------------------
+// AI との連携 (MCP。README 6.3 節)
+// ---------------------------------------------------------------------------
+
+/** AI からの利用 (off / read / read_write) を変える */
+export async function setMcpAccessAction(access: string): Promise<Result> {
+  const r = await attempt(() => apiFetch('/me/mcp-access', { method: 'PUT', body: JSON.stringify({ access }) }));
+  revalidatePath('/settings');
+  return r;
+}
+
+/** AI 連携トークンを作る。平文のトークンはこの戻り値で 1 回だけ返る */
+export async function createMcpTokenAction(formData: FormData): Promise<Result & { token?: string }> {
+  try {
+    const created = await apiFetch<{ token: string }>('/me/mcp-tokens', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: String(formData.get('name') ?? ''),
+        permission: String(formData.get('permission') ?? 'read'),
+        expires_in_days: Number(formData.get('expires_in_days') ?? 90),
+      }),
+    });
+    revalidatePath('/settings');
+    return { token: created.token };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function revokeMcpTokenAction(id: string): Promise<Result> {
+  const r = await attempt(() => apiFetch(`/me/mcp-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }));
+  revalidatePath('/settings');
+  return r;
+}
+
 export async function completeOnboardingAction(next: string) {
   await apiFetch('/me/onboarded', { method: 'POST', body: '{}' });
   revalidatePath('/', 'layout');

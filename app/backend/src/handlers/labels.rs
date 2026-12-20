@@ -170,7 +170,7 @@ pub async fn labels_of(state: &AppState, request_id: Uuid) -> ApiResult<Vec<Labe
     .await?)
 }
 
-async fn family_labels(state: &AppState, family_id: Uuid) -> ApiResult<Vec<Label>> {
+pub(crate) async fn family_labels(state: &AppState, family_id: Uuid) -> ApiResult<Vec<Label>> {
     Ok(sqlx::query_as("SELECT id, name, color, description FROM labels WHERE family_id = $1 ORDER BY name")
         .bind(family_id)
         .fetch_all(&state.db)

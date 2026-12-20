@@ -23,6 +23,11 @@ const EVENT_ICON: Record<string, IconName> = {
 };
 
 /** Activity: コメントと操作履歴を時系列で表示する (GitHub PR の Conversation 風) */
+/** AI アシスタント (MCP) から行った操作の印 (README 6.3 節) */
+function AiBadge() {
+  return <span className="label label-muted ai-badge" title="AI アシスタントから">AI</span>;
+}
+
 export default function Timeline({
   entries,
   requesterId,
@@ -45,6 +50,7 @@ export default function Timeline({
                 <span>
                   <strong>{e.user?.name ?? '退会したメンバー'}</strong>{' '}
                   <span className="muted" title={fmtDateTime(e.created_at)}>{timeAgo(e.created_at)}にコメント</span>
+                  {e.via === 'mcp' && <AiBadge />}
                 </span>
                 {e.user?.id === requesterId && <span className="label label-muted">申請者</span>}
               </div>
@@ -73,6 +79,7 @@ export default function Timeline({
             <span className={`tl-badge ${e.action}`}><Octicon name={EVENT_ICON[e.action] ?? 'dot'} /></span>
             <span>
               {describeEvent(e, kind)}{' '}
+              {e.metadata?.via === 'mcp' && <><AiBadge />{' '}</>}
               <span className="small" title={fmtDateTime(e.created_at)}>{timeAgo(e.created_at)}</span>
             </span>
           </div>

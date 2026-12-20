@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sqlx::PgPool;
 
-use crate::{config::Config, oidc::OidcClient, push::Vapid};
+use crate::{config::Config, mcp::oauth::OAuthVerifier, oidc::OidcClient, push::Vapid};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -13,6 +13,8 @@ pub struct AppState {
     pub vapid: Option<Arc<Vapid>>,
     /// SSO (OpenID Connect)。設定がなければ None で、SSO のエンドポイントは 404 になる
     pub oidc: Option<Arc<OidcClient>>,
+    /// MCP の OAuth のアクセストークンの検証。MCP_OAUTH_ISSUER がなければ None で、AI 連携トークンだけを受け付ける
+    pub mcp_oauth: Option<Arc<OAuthVerifier>>,
 }
 
 impl AppState {
@@ -29,6 +31,11 @@ impl AppState {
             None => None,
         };
 
-        Ok(Self { db, config, vapid: None, oidc })
+        let mcp_oauth = match (&config.mcp.oauth_issuer, config.mcp.enabled) {
+            (Some(issuer), true) => Some(Arc::new(OAuthVerifier::new(issuer.clone(), config.mcp.resource_url.clone())?)),
+            _ => None,
+        };
+
+        Ok(Self { db, config, vapid: None, oidc, mcp_oauth })
     }
 }

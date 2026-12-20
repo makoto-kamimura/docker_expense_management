@@ -383,7 +383,7 @@ pub async fn contributions(db: &PgPool, family_id: Uuid, user_id: Uuid) -> ApiRe
     Ok(summarize(user_id, &commits_of(&rows, user_id), &pushes_of(&pushes, user_id), &chores, today(db).await?))
 }
 
-async fn build_resp(state: &AppState, family_id: Uuid, me: Uuid) -> ApiResult<ChoresResp> {
+pub(crate) async fn build_resp(state: &AppState, family_id: Uuid, me: Uuid) -> ApiResult<ChoresResp> {
     let today = today(&state.db).await?;
     let chores = family_chores(&state.db, family_id).await?;
     let rows = family_commits(&state.db, family_id, None).await?;
@@ -615,21 +615,31 @@ pub async fn commit(
     AuthUser(me): AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ChoresResp>> {
-    let chore = load_chore(&state, me.family_id, id).await?;
+    commit_chore(&state, me.family_id, me.id, id, None).await?;
+    Ok(Json(build_resp(&state, me.family_id, me.id).await?))
+}
+
+/// 今日、その家事をやったことを記録する (画面の API と MCP の commit_chore で共通)。
+/// 1 つの家事は 1 人 1 日 1 回まで (2 回目は何もしない)。`via` は chore_commits.via に残す。返すのは家事
+pub async fn commit_chore(state: &AppState, family_id: Uuid, user_id: Uuid, id: Uuid, via: Option<&str>) -> ApiResult<Chore> {
+    let chore = load_chore(state, family_id, id).await?;
     if chore.archived {
         return Err(ApiError::Conflict("非表示の家事にはコミットできません".into()));
     }
     let today = today(&state.db).await?;
     let mut tx = state.db.begin().await?;
-    sqlx::query("INSERT INTO chore_commits (chore_id, user_id, committed_on) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
-        .bind(id)
-        .bind(me.id)
-        .bind(today)
-        .execute(&mut *tx)
-        .await?;
-    award_trophies(&mut tx, me.family_id, me.id, today).await?;
+    sqlx::query(
+        "INSERT INTO chore_commits (chore_id, user_id, committed_on, via) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(today)
+    .bind(via)
+    .execute(&mut *tx)
+    .await?;
+    award_trophies(&mut tx, family_id, user_id, today).await?;
     tx.commit().await?;
-    Ok(Json(build_resp(&state, me.family_id, me.id).await?))
+    Ok(chore)
 }
 
 /// 今日のコミットを取り消す (押し間違い用。過去の日の分は取り消せない)。

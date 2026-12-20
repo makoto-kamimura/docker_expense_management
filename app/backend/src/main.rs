@@ -2,6 +2,7 @@ mod auth;
 mod config;
 mod error;
 mod handlers;
+mod mcp;
 mod migrate;
 mod models;
 mod oidc;
@@ -43,8 +44,37 @@ async fn main() -> anyhow::Result<()> {
     // 既存の稟議の URL のプレビューをバックグラウンドで取得する
     previews::backfill(&state).await?;
 
+    // MCP の呼び出しの記録 (90 日) とべき等のキー (24 時間) を毎日消す
+    if cfg.mcp.enabled {
+        let db = state.db.clone();
+        tokio::spawn(async move {
+            let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 60 * 60));
+            loop {
+                every_day.tick().await;
+                match mcp::server::prune(&db).await {
+                    Ok((logs, keys)) => tracing::info!("mcp prune: {logs} call logs, {keys} idempotency keys"),
+                    Err(e) => tracing::warn!("mcp prune failed: {e:#}"),
+                }
+            }
+        });
+    }
+
     let app = Router::new()
         .route("/health", get(handlers::health::health))
+        // MCP (nginx が /api を外して渡す。公開 URL は {PUBLIC_BASE_URL}/api/mcp)
+        .route(
+            "/mcp",
+            post(handlers::mcp::endpoint)
+                .get(handlers::mcp::method_not_allowed)
+                .delete(handlers::mcp::method_not_allowed)
+                .layer(DefaultBodyLimit::max(mcp::server::MAX_BODY)),
+        )
+        .route("/.well-known/oauth-protected-resource", get(handlers::mcp::protected_resource))
+        .route("/.well-known/oauth-protected-resource/api/mcp", get(handlers::mcp::protected_resource))
+        .route("/me/mcp", get(handlers::mcp::settings))
+        .route("/me/mcp-access", put(handlers::mcp::set_access))
+        .route("/me/mcp-tokens", get(handlers::mcp::list_tokens).post(handlers::mcp::create_token))
+        .route("/me/mcp-tokens/:id", delete(handlers::mcp::revoke_token))
         .route("/auth/register", post(handlers::auth::register))
         .route("/auth/login", post(handlers::auth::login))
         .route("/auth/refresh", post(handlers::auth::refresh))

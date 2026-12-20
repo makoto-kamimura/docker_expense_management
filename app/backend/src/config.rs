@@ -14,6 +14,70 @@ pub struct Config {
     pub sso: Option<SsoConfig>,
     /// 非常用の切り替え。true なら「SSO だけ」の人にもパスワードのログインを許す (認証サーバーが止まったときなど)
     pub allow_password_for_sso_only: bool,
+    /// MCP サーバー (AI アシスタントから使う窓口。README の 6.3 節・19.8 節)
+    pub mcp: McpConfig,
+}
+
+/// MCP サーバーの設定。`MCP_ENABLED=false` (既定) なら `/mcp` と `/.well-known/oauth-protected-resource*` は 404
+#[derive(Clone, Debug)]
+pub struct McpConfig {
+    pub enabled: bool,
+    /// この MCP サーバーの正規の URL (例 https://<公開ホスト>/api/mcp)。OAuth のトークンの `aud` の確認とメタデータの `resource`。
+    /// 空なら `{PUBLIC_BASE_URL}/api/mcp`
+    pub resource_url: String,
+    /// 認証サーバーの issuer (SSO の OIDC_ISSUER と同じ値)。None なら AI 連携トークンだけを受ける
+    pub oauth_issuer: Option<String>,
+    /// `Origin` ヘッダーを許すオリジン (小文字・末尾の / なし)
+    pub allowed_origins: Vec<String>,
+    pub rate_per_minute: u32,
+    pub write_rate_per_minute: u32,
+    pub rate_per_day: u32,
+    /// デモ用のアカウントのメールアドレスのドメイン (AI からの利用をオンにできない。SSO の連携と同じ `OIDC_LINK_DENY_EMAIL_DOMAINS`)
+    pub demo_email_domains: Vec<String>,
+}
+
+impl McpConfig {
+    fn from_env() -> anyhow::Result<Self> {
+        let base = non_empty("PUBLIC_BASE_URL").map(|b| b.trim_end_matches('/').to_string());
+        let resource_url = non_empty("MCP_RESOURCE_URL")
+            .or_else(|| base.as_ref().map(|b| format!("{b}/api/mcp")))
+            .unwrap_or_default();
+        // 空白かカンマで区切る
+        let allowed_origins = match non_empty("MCP_ALLOWED_ORIGINS") {
+            Some(v) => v
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .map(|o| o.trim().trim_end_matches('/').to_lowercase())
+                .filter(|o| !o.is_empty())
+                .collect(),
+            None => base.as_deref().and_then(origin_of).into_iter().collect(),
+        };
+        let number = |name: &str, default: u32| -> anyhow::Result<u32> {
+            match non_empty(name) {
+                None => Ok(default),
+                Some(v) => v.parse().map_err(|_| anyhow::anyhow!("{name} は数で指定してください: {v}")),
+            }
+        };
+        Ok(Self {
+            enabled: matches!(non_empty("MCP_ENABLED").as_deref(), Some("true" | "1" | "yes")),
+            resource_url,
+            oauth_issuer: non_empty("MCP_OAUTH_ISSUER"),
+            allowed_origins,
+            rate_per_minute: number("MCP_RATE_PER_MINUTE", 60)?,
+            write_rate_per_minute: number("MCP_WRITE_RATE_PER_MINUTE", 20)?,
+            rate_per_day: number("MCP_RATE_PER_DAY", 1000)?,
+            demo_email_domains: list_var("OIDC_LINK_DENY_EMAIL_DOMAINS", "example.com")
+                .into_iter()
+                .map(|d| d.to_lowercase())
+                .collect(),
+        })
+    }
+}
+
+/// URL のオリジン (scheme://host[:port]、小文字)
+pub fn origin_of(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    let origin = u.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization().to_lowercase())
 }
 
 /// SSO (OpenID Connect) の設定。接続先 (認証サーバー) のエンドポイントと公開鍵は、
@@ -113,6 +177,7 @@ impl Config {
                 non_empty("OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY").as_deref(),
                 Some("true" | "1" | "yes")
             ),
+            mcp: McpConfig::from_env()?,
         })
     }
 }

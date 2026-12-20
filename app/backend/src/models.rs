@@ -350,6 +350,8 @@ pub enum TimelineEntry {
         body: String,
         /// このコメントで返事をお願いした相手
         asked: Vec<ReplyAsk>,
+        /// 書いた経路。AI アシスタント (MCP) から書いたものは "mcp"、画面からは null
+        via: Option<String>,
         created_at: DateTime<Utc>,
     },
     Event {

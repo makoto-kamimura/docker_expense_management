@@ -46,6 +46,14 @@ services:
       OIDC_LINK_DENY_EMAIL_DOMAINS: ${OIDC_LINK_DENY_EMAIL_DOMAINS:-example.com}
       # 非常用: true にすると「SSO だけ」の人もパスワードでログインできる
       OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY: ${OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY:-false}
+      # MCP サーバー (AI アシスタントとの連携。任意)。MCP_ENABLED=true で {PUBLIC_BASE_URL}/api/mcp を開く
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-}
+      MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+      MCP_RATE_PER_MINUTE: ${MCP_RATE_PER_MINUTE:-60}
+      MCP_WRITE_RATE_PER_MINUTE: ${MCP_WRITE_RATE_PER_MINUTE:-20}
+      MCP_RATE_PER_DAY: ${MCP_RATE_PER_DAY:-1000}
     volumes:
       - backend_uploads:/data/uploads
     ports:

@@ -30,7 +30,7 @@ const JWKS_FORCE_REFRESH_MIN: Duration = Duration::from_secs(10);
 /// 時計のずれの許容 (秒)
 const LEEWAY_SECONDS: u64 = 60;
 /// ID トークンの署名に許す方式。共通鍵 (HS*) と `none` は許さない
-const ALLOWED_ALGS: [Algorithm; 8] = [
+pub const ALLOWED_ALGS: [Algorithm; 8] = [
     Algorithm::RS256,
     Algorithm::RS384,
     Algorithm::RS512,
@@ -113,7 +113,7 @@ pub fn link_denied(email: &str, deny_domains: &[String]) -> bool {
 }
 
 /// 末尾の `/` だけが違う発行元は同じとみなす (設定の書き方の揺れ)
-fn same_issuer(a: &str, b: &str) -> bool {
+pub fn same_issuer(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
