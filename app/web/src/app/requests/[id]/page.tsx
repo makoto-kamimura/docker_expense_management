@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { apiFetch, getRequestOr404 } from '@/lib/api';
 import { requireUser } from '@/lib/session';
-import { FLOW_PHASES, checkpoints, currentPhase, dateRange, flowSteps, fmtDateTime, hostOf, money, phaseStarted, splitTimeline, type FlowPhase } from '@/lib/format';
+import { checkpoints, currentPhase, dateRange, fmtDateTime, hostOf, money, phaseStarted, splitTimeline, timeAgo, type FlowPhase } from '@/lib/format';
 import { DECISION_LABEL, KIND_TEXT, STATUS_GROUP, actorOf, statusLabel, typeOf, type Label, type Member, type RequestRef, type RequestType, type ReviewerDecision } from '@/lib/types';
 import LabelChip from '@/components/LabelChip';
 import LabelPicker from '@/components/LabelPicker';
@@ -21,7 +21,7 @@ import DeleteRequestButton from '@/components/DeleteRequestButton';
 import Markdown from '@/components/Markdown';
 import StatusMap from '@/components/StatusMap';
 import AssigneePicker from '@/components/AssigneePicker';
-import AutoRefresh from '@/components/AutoRefresh';
+import LiveRefresh from '@/components/LiveRefresh';
 
 const DECISION_ICON: Record<ReviewerDecision, IconName> = {
   pending: 'dot',
@@ -29,12 +29,25 @@ const DECISION_ICON: Record<ReviewerDecision, IconName> = {
   rejected: 'stop',
 };
 
-/** 3段の流れで選んだ段の見出し */
+/** 3段の流れの段の見出し。図の箱を押すと、id (#phase-…) の段へ移る */
 const PHASE_HEAD: Record<FlowPhase, string> = {
   request: '申請の内容',
   review: '承認までのやり取り',
   act: 'マージ後のやり取り',
 };
+
+function PhaseHead({ phase, n, live, comments }: { phase: FlowPhase; n: number; live: boolean; comments?: number }) {
+  return (
+    <h2 className={`indent phase-head${live ? ' phase-live' : ''}`} id={`phase-${phase}`}>
+      <span className="phase-num" aria-hidden="true">{n}</span>
+      {PHASE_HEAD[phase]}
+      {comments != null && comments > 0 && (
+        <span className="phase-count"><Octicon name="comment" size={12} /> {comments}</span>
+      )}
+      {live && <span className="label">今の段</span>}
+    </h2>
+  );
+}
 
 /** 分岐元・分岐先の 1 行 */
 function RefRow({ r, types }: { r: RequestRef; types: RequestType[] }) {
@@ -52,14 +65,12 @@ function RefRow({ r, types }: { r: RequestRef; types: RequestType[] }) {
   );
 }
 
-export default async function RequestDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string }> }) {
+export default async function RequestDetailPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const searchParams = await props.searchParams;
   const user = await requireUser();
   const d = await getRequestOr404(params.id);
   const { request: r, permissions: p } = d;
-  // ラベルを付け外しできる人にだけ、家族のラベルの一覧を取る
-  // メンバーは、担当者の候補と、コメントで返事をお願いする相手に使う
+  // ラベルを付け外しできる人にだけ、家族のラベルの一覧を取る。メンバーは担当者の候補に使う
   const [allLabels, types, members] = await Promise.all([
     p.can_label ? apiFetch<Label[]>('/labels') : Promise.resolve([] as Label[]),
     apiFetch<RequestType[]>('/request-types'),
@@ -70,33 +81,52 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
   const receipts = d.attachments.filter((a) => a.kind === 'receipt');
   const t = KIND_TEXT[r.kind];
   const preview = (url: string | null) => (url ? d.previews.find((pv) => pv.url === url) : undefined);
-  const partyIds = [r.requester_id, ...d.reviewers.map((x) => x.id), ...(d.assignee ? [d.assignee.id] : [])];
-  // 3段の流れで選んだ段 (?step=)。指定がなければ今の段。次にやることとコメント欄は今の段にだけ出す
+  // 申請の内容 → 承認までのやり取り → マージ後のやり取りを 1 ページに並べる (README 9.3 節)。次にやることとコメント欄は最後に置く
   const live = currentPhase(r);
-  const phase = FLOW_PHASES.find((x) => x === searchParams.step) ?? live;
-  const steps = flowSteps(d);
-  const liveIndex = steps.findIndex((x) => x.phase === live);
   const timeline = splitTimeline(d.timeline);
-  const started = phaseStarted(r, phase, timeline);
+  const roles = { requesterId: r.requester_id, reviewerIds: d.reviewers.map((x) => x.id), assigneeId: r.assignee_id, meId: user.id };
+  const countComments = (xs: typeof d.timeline) => xs.filter((e) => e.type === 'comment').length;
+  // やり取りのまとめ: コメントの数・書いた人・最後のやり取り
+  const comments = d.timeline.filter((e) => e.type === 'comment');
+  const talkers = Array.from(new Map(comments.flatMap((e) => (e.user ? [[e.user.id, e.user] as const] : []))).values());
+  const last = d.timeline[d.timeline.length - 1];
   // まだ始まっていない段の案内
-  const notYet = phase === 'review'
-    ? (r.status === 'closed' ? '申請する前にクローズしたため、承認の段はありません。' : 'レビューを依頼すると、ここにレビュアーとのやり取りが出ます。')
-    : (r.status === 'closed' ? 'マージされずにクローズしたため、実行の段はありません。' : `マージされると、ここに ${actorOf(d).name} が${t.actVerb}までのやり取りが出ます。`);
+  const notYet: Record<'review' | 'act', string> = {
+    review: r.status === 'closed' ? '申請する前にクローズしたため、承認の段はありません。' : 'レビューを依頼すると、ここにレビュアーとのやり取りが出ます。',
+    act: r.status === 'closed' ? 'マージされずにクローズしたため、実行の段はありません。' : `マージされると、ここに ${actorOf(d).name} が${t.actVerb}までのやり取りが出ます。`,
+  };
 
   return (
     <div>
       <RequestHeader d={d} canRequest={user.can_request} />
       <RequestTabs id={r.id} active="conversation" d={d} />
-      <StatusMap d={d} meId={user.id} selected={phase} />
-      {/* 相手のコメントや操作が、開いたままの画面にも出るように読み直す */}
-      <AutoRefresh />
+      <StatusMap d={d} meId={user.id} />
 
       <div className="detail-grid">
         <div>
-          <h2 className="indent">{PHASE_HEAD[phase]}</h2>
-          {phase === 'request' && (<>
-            {/* 本文 (PR の説明欄に相当) */}
-            <div className="indent">
+          {/* やり取りのまとめ。相手のコメントや操作は、開いたままの画面にもすぐに出る */}
+          <div className="indent talk-summary">
+            <span className="talk-summary-item"><Octicon name="comment" /> コメント <strong>{comments.length}</strong></span>
+            {talkers.length > 0 && (
+              <span className="talk-summary-item talk-people" aria-label={`書いた人: ${talkers.map((u) => u.name).join('、')}`}>
+                {talkers.map((u) => <Avatar key={u.id} name={u.name} />)}
+              </span>
+            )}
+            {last && (
+              <span className="talk-summary-item muted" title={fmtDateTime(last.created_at)}>
+                最後のやり取り {timeAgo(last.created_at)}{last.user ? `（${last.user.name}）` : ''}
+              </span>
+            )}
+            <span className="talk-summary-links">
+              {comments.length > 0 && <a href="#entry-last">最新へ ↓</a>}
+              {p.can_comment && r.status !== 'draft' && <a href="#comment">コメントする ↓</a>}
+            </span>
+            <LiveRefresh requestId={r.id} entryIds={d.timeline.map((e) => e.id)} />
+          </div>
+
+          <PhaseHead phase="request" n={1} live={live === 'request'} />
+          {/* 本文 (PR の説明欄に相当) */}
+          <div className="indent">
             <div className="tl-comment" style={{ marginTop: 0 }}>
               <Avatar name={d.requester.name} large />
               <div className="box">
@@ -107,98 +137,99 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
                 <div className="box-body">{r.reason ? <Markdown>{r.reason}</Markdown> : <span className="muted">{t.reason}はまだ書かれていません。</span>}</div>
               </div>
             </div>
-            </div>
+          </div>
 
-            {r.approval_tasks && (
-              <section className="box indent">
-                <div className="box-head">
-                  <h2>承認したらしてほしいこと</h2>
-                  <span className="muted small">{d.requester.name} からレビュアーへのお願い</span>
-                </div>
-                <div className="box-body"><Markdown>{r.approval_tasks}</Markdown></div>
-              </section>
-            )}
-
+          {r.approval_tasks && (
             <section className="box indent">
               <div className="box-head">
-                <h2>{t.section}</h2>
-                {r.product_url && (
-                  <a className="btn btn-sm" href={r.product_url} target="_blank" rel="noopener noreferrer">{t.sectionLink}</a>
-                )}
+                <h2>承認したらしてほしいこと</h2>
+                <span className="muted small">{d.requester.name} からレビュアーへのお願い</span>
               </div>
-              <div className="box-body">
-                {r.product_url && <LinkCard url={r.product_url} preview={preview(r.product_url)} />}
-                <dl className="facts">
-                  <dt>{t.product}</dt><dd>{r.product_name ?? '—'}</dd>
-                  <dt>{t.seller}</dt><dd>{r.seller || '—'}</dd>
-                  <dt>{t.priceShort}</dt><dd><strong>{money(r.price, r.currency)}</strong></dd>
-                  <dt>{t.productUrl}</dt>
-                  <dd>{r.product_url ? <a href={r.product_url} target="_blank" rel="noopener noreferrer">{hostOf(r.product_url)}</a> : '—'}</dd>
-                  <dt>{t.hasEndDate ? '日程' : t.date}</dt><dd>{dateRange(r.planned_date, r.end_date)}</dd>
-                  {r.notes && (<><dt>メモ</dt><dd className="pre">{r.notes}</dd></>)}
-                </dl>
-              </div>
+              <div className="box-body"><Markdown>{r.approval_tasks}</Markdown></div>
             </section>
-
-            <section className="box indent">
-              <div className="box-head"><h2>{t.alternatives}</h2></div>
-              {d.alternatives.length === 0 ? (
-                <div className="box-body muted">{t.noAlternatives}。</div>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>{t.altName}</th><th className="right">{t.priceShort}</th><th>URL</th><th>メモ</th></tr></thead>
-                    <tbody>
-                      <tr className="current">
-                        <td>
-                          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                            {preview(r.product_url)?.has_image && <Thumb id={preview(r.product_url)!.id} size={32} />}
-                            {r.product_name ?? r.title} <span className="label">この稟議</span>
-                          </span>
-                        </td>
-                        <td className="right">{money(r.price, r.currency)}</td>
-                        <td>{r.product_url ? <a href={r.product_url} target="_blank" rel="noopener noreferrer">開く</a> : '—'}</td>
-                        <td />
-                      </tr>
-                      {d.alternatives.map((a) => (
-                        <tr key={a.id}>
-                          <td>
-                            <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                              {preview(a.url)?.has_image && <Thumb id={preview(a.url)!.id} size={32} />}
-                              <span>{a.name}{a.price != null && a.price < r.price && <> <span className="label label-muted">より安い</span></>}</span>
-                            </span>
-                          </td>
-                          <td className="right">{money(a.price, r.currency)}</td>
-                          <td>{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">開く</a> : '—'}</td>
-                          <td className="muted">{a.notes ?? ''}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-
-            <section className="box indent">
-              <div className="box-head"><h2>資料</h2><span className="counter">{evidence.length}</span></div>
-              <div className="box-body">
-                {evidence.length === 0 ? (
-                  <p className="muted" style={{ margin: 0 }}>添付された資料はありません。</p>
-                ) : (
-                  <Attachments files={evidence} requestId={r.id} canDelete={p.can_upload_evidence} />
-                )}
-                {p.can_upload_evidence && <AttachmentUpload requestId={r.id} kind="evidence" label="資料を添付" />}
-              </div>
-            </section>
-          </>)}
-
-          {!started && <p className="indent muted">{notYet}</p>}
-
-          {phase === 'review' && started && (
-            <Timeline entries={timeline.review} requesterId={r.requester_id} meId={user.id} kind={r.kind} />
           )}
 
-          {phase === 'act' && started && (<>
+          <section className="box indent">
+            <div className="box-head">
+              <h2>{t.section}</h2>
+              {r.product_url && (
+                <a className="btn btn-sm" href={r.product_url} target="_blank" rel="noopener noreferrer">{t.sectionLink}</a>
+              )}
+            </div>
+            <div className="box-body">
+              {r.product_url && <LinkCard url={r.product_url} preview={preview(r.product_url)} />}
+              <dl className="facts">
+                <dt>{t.product}</dt><dd>{r.product_name ?? '—'}</dd>
+                <dt>{t.seller}</dt><dd>{r.seller || '—'}</dd>
+                <dt>{t.priceShort}</dt><dd><strong>{money(r.price, r.currency)}</strong></dd>
+                <dt>{t.productUrl}</dt>
+                <dd>{r.product_url ? <a href={r.product_url} target="_blank" rel="noopener noreferrer">{hostOf(r.product_url)}</a> : '—'}</dd>
+                <dt>{t.hasEndDate ? '日程' : t.date}</dt><dd>{dateRange(r.planned_date, r.end_date)}</dd>
+                {r.notes && (<><dt>メモ</dt><dd className="pre">{r.notes}</dd></>)}
+              </dl>
+            </div>
+          </section>
+
+          <section className="box indent">
+            <div className="box-head"><h2>{t.alternatives}</h2></div>
+            {d.alternatives.length === 0 ? (
+              <div className="box-body muted">{t.noAlternatives}。</div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>{t.altName}</th><th className="right">{t.priceShort}</th><th>URL</th><th>メモ</th></tr></thead>
+                  <tbody>
+                    <tr className="current">
+                      <td>
+                        <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                          {preview(r.product_url)?.has_image && <Thumb id={preview(r.product_url)!.id} size={32} />}
+                          {r.product_name ?? r.title} <span className="label">この稟議</span>
+                        </span>
+                      </td>
+                      <td className="right">{money(r.price, r.currency)}</td>
+                      <td>{r.product_url ? <a href={r.product_url} target="_blank" rel="noopener noreferrer">開く</a> : '—'}</td>
+                      <td />
+                    </tr>
+                    {d.alternatives.map((a) => (
+                      <tr key={a.id}>
+                        <td>
+                          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                            {preview(a.url)?.has_image && <Thumb id={preview(a.url)!.id} size={32} />}
+                            <span>{a.name}{a.price != null && a.price < r.price && <> <span className="label label-muted">より安い</span></>}</span>
+                          </span>
+                        </td>
+                        <td className="right">{money(a.price, r.currency)}</td>
+                        <td>{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">開く</a> : '—'}</td>
+                        <td className="muted">{a.notes ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="box indent">
+            <div className="box-head"><h2>資料</h2><span className="counter">{evidence.length}</span></div>
+            <div className="box-body">
+              {evidence.length === 0 ? (
+                <p className="muted" style={{ margin: 0 }}>添付された資料はありません。</p>
+              ) : (
+                <Attachments files={evidence} requestId={r.id} canDelete={p.can_upload_evidence} />
+              )}
+              {p.can_upload_evidence && <AttachmentUpload requestId={r.id} kind="evidence" label="資料を添付" />}
+            </div>
+          </section>
+
+          <PhaseHead phase="review" n={2} live={live === 'review'} comments={countComments(timeline.review)} />
+          {phaseStarted(r, 'review', timeline) ? (
+            <Timeline entries={timeline.review} roles={roles} kind={r.kind} />
+          ) : (
+            <p className="indent muted phase-empty">{notYet.review}</p>
+          )}
+
+          <PhaseHead phase="act" n={3} live={live === 'act'} comments={countComments(timeline.act)} />
+          {phaseStarted(r, 'act', timeline) ? (<>
             {/* 購入済みにしたあとも、申請者・実行する人はレシートを足せる (README.md 10.2節) */}
             {(receipts.length > 0 || p.can_upload_receipt) && (
               <section className="box indent">
@@ -213,30 +244,17 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
                 </div>
               </section>
             )}
-            <Timeline entries={timeline.act} requesterId={r.requester_id} meId={user.id} kind={r.kind} />
-          </>)}
-
-          {phase === live ? (<>
-            <StatusPanel detail={d} meId={user.id} />
-            {p.can_comment && r.status !== 'draft' && (
-              <div className="indent">
-                <CommentForm
-                  requestId={r.id}
-                  meId={user.id}
-                  meName={user.name}
-                  members={members}
-                  partyIds={partyIds}
-                  waiting={d.pending_replies}
-                />
-              </div>
-            )}
+            <Timeline entries={timeline.act} roles={roles} kind={r.kind} />
           </>) : (
-            // ほかの段を見ているときは、次にやることとコメント欄のある今の段へ案内する
-            <div className="box indent">
-              <div className="box-body">
-                今は「{liveIndex + 1}. {steps[liveIndex].title}」の段です。{' '}
-                <Link href={`/requests/${r.id}`}>次にやること・コメントを見る</Link>
-              </div>
+            <p className="indent muted phase-empty">{notYet.act}</p>
+          )}
+          <span id="entry-last" />
+
+          <h2 className="indent phase-head" id="next">次にやること</h2>
+          <StatusPanel detail={d} meId={user.id} />
+          {p.can_comment && r.status !== 'draft' && (
+            <div className="indent">
+              <CommentForm requestId={r.id} meName={user.name} />
             </div>
           )}
         </div>

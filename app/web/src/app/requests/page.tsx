@@ -133,7 +133,7 @@ function RequestRow({ r, types }: { r: RequestListItem; types: RequestType[] }) 
       <div className="req-main">
         <Link href={`/requests/${r.id}`} className="req-title">{r.title}</Link>
         <div className="req-meta">
-          <StatusBadge status={r.status} small myTurn={r.my_turn} asked={r.asked_to_reply} />
+          <StatusBadge status={r.status} small myTurn={r.my_turn} />
           <span>
             {r.requester_name} の申請
             {r.reviewer_names.length > 0 && <> · レビュアー: {r.reviewer_names.join('、')}</>}

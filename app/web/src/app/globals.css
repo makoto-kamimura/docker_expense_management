@@ -403,6 +403,7 @@ tr.current td { background: var(--accent-subtle); font-weight: 600; }
 .tl-event { position: relative; display: flex; gap: 8px; align-items: center; padding: 8px 0 8px 3px; color: var(--muted); font-size: 14px; }
 .tl-event strong { color: var(--fg); }
 .tl-badge { width: 26px; height: 26px; border-radius: 999px; background: var(--neutral-subtle); color: var(--muted); border: 2px solid var(--bg); display: inline-flex; align-items: center; justify-content: center; z-index: 1; flex: none; }
+/* 変更の履歴のページ (history) の印 */
 .tl-badge.approved { background: var(--open); color: #fff; }
 .tl-badge.merged { background: var(--done); color: #fff; }
 .tl-badge.purchased { background: var(--accent-emphasis); color: #fff; }
@@ -418,16 +419,46 @@ tr.current td { background: var(--accent-subtle); font-weight: 600; }
 .tl-comment .box-head { padding: 8px 16px; font-size: 14px; }
 .tl-comment .box-body { padding: 16px; }
 @media (max-width: 600px) { .tl-comment { margin-left: 0; } .tl-comment > .avatar { display: none; } .tl-comment .box::before, .tl-comment .box::after { display: none; } }
-/* 返事のお願い (コメントで相手にボールを渡す) */
-.ask-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--border-muted); color: var(--muted); font-size: 12px; }
-.ask-tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-weight: 600; line-height: 20px; color: var(--attention); background: var(--attention-subtle); border: 1px solid var(--attention-border); }
-.ask-tag.ask-done { color: var(--open-fg); background: var(--open-subtle); border-color: transparent; }
-.ask-banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 8px; border-radius: 6px; border: 1px solid var(--border-muted); background: var(--subtle); color: var(--muted); }
-.ask-banner > svg { margin-top: 3px; }
-.ask-banner strong { color: var(--fg); }
-.ask-banner-mine { background: var(--attention-subtle); border-color: var(--attention-border); color: var(--fg); }
-.ask-banner-mine > svg { color: var(--attention); }
-.ask-picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+/* やり取り (README 9.3 節): 日付の区切り・状態が動いた節目・時刻 */
+.tl-day { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 20px 0 4px -56px; }
+.tl-day > span { flex: none; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 22px; }
+.tl-day::after { content: ""; flex: 1; height: 1px; background: var(--border-muted); }
+.tl-event-text { flex: 1; min-width: 0; }
+.tl-time { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl-milestone { padding: 8px 0 8px 1px; color: var(--fg); }
+.tl-milestone .tl-badge { width: 30px; height: 30px; color: #fff; }
+.tl-milestone .tl-event-text { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-muted); background: var(--subtle); }
+.tl-milestone.tone-draft .tl-badge { background: var(--neutral); }
+.tl-milestone.tone-open .tl-badge { background: var(--open); }
+.tl-milestone.tone-approved .tl-badge { background: var(--accent-emphasis); }
+.tl-milestone.tone-merged .tl-badge { background: var(--done); }
+.tl-milestone.tone-done .tl-badge { background: var(--complete); }
+.tl-milestone.tone-closed .tl-badge { background: var(--closed); }
+.tl-comment-who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.tl-comment .box-head .ai-badge { margin-left: 0; }
+/* 読み直しで新しく届いたやり取り (LiveRefresh) */
+@keyframes tl-flash { from { outline-color: var(--attention-strong-border); } to { outline-color: transparent; } }
+.tl-new .box, .tl-new.tl-event { outline: 2px solid transparent; outline-offset: 2px; border-radius: 6px; animation: tl-flash 3s ease-out; }
+/* 段の見出し (図の箱から #phase-… で移る) とやり取りのまとめ */
+.phase-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 32px; margin-bottom: 12px; font-size: 18px; scroll-margin-top: 16px; }
+.phase-num { flex: none; width: 24px; height: 24px; border-radius: 999px; background: var(--neutral-subtle); color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.phase-live .phase-num { background: var(--accent-emphasis); color: #fff; }
+.phase-count { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.phase-empty { margin-top: 0; }
+#comment, #entry-last { scroll-margin-top: 16px; }
+.talk-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--subtle); font-size: 13px; }
+.talk-summary-item { display: inline-flex; align-items: center; gap: 6px; }
+.talk-people .avatar { margin-left: -6px; border: 2px solid var(--subtle); width: 24px; height: 24px; font-size: 11px; }
+.talk-people .avatar:first-child { margin-left: 0; }
+.talk-summary-links { display: inline-flex; gap: 12px; margin-left: auto; }
+.live-state { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.live-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--neutral); }
+.live-live { color: var(--open-fg); }
+.live-live .live-dot { background: var(--open); animation: live-pulse 2s infinite; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 var(--open-border); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+.live-toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); padding: 6px 16px; border: 0; border-radius: 999px; background: var(--accent-emphasis); color: #fff; font-weight: 600; box-shadow: 0 4px 12px var(--overlay-shadow); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .live-live .live-dot, .tl-new .box, .tl-new.tl-event { animation: none; } }
+@media (max-width: 600px) { .tl-day { margin-left: 0; } .talk-summary-links { margin-left: 0; } }
 .chip-sm { padding: 0 10px; font-size: 12px; line-height: 22px; }
 .comment-form { margin: 16px 0 0 -56px; display: flex; gap: 16px; }
 .comment-form .box { flex: 1; margin: 0; }

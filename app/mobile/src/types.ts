@@ -120,8 +120,6 @@ export interface RequestListItem extends PurchaseRequest {
   children_count: number;
   /** 次に動くのが自分か (ボールを持っているか) */
   my_turn: boolean;
-  /** 自分に、まだ返事をしていない返事のお願いが来ているか */
-  asked_to_reply: boolean;
   /** 自分の立場 */
   viewer_role: ViewerRole;
 }
@@ -185,25 +183,9 @@ export interface Attachment {
   created_at: string;
 }
 
-/** コメントで返事をお願いした相手と、返事をしたか */
-export interface ReplyAsk {
-  user: UserRef;
-  answered_at: string | null;
-}
-
-/** まだ返事が来ていない返事のお願い */
-export interface PendingReply {
-  comment_id: string;
-  /** お願いした人 (退会していれば null) */
-  asker: UserRef | null;
-  /** お願いされた人 */
-  user: UserRef;
-  created_at: string;
-}
-
 export type TimelineEntry =
   /** via: AI アシスタント (MCP) から書いたものは 'mcp' */
-  | { type: 'comment'; id: string; user: UserRef | null; body: string; asked: ReplyAsk[]; via?: string | null; created_at: string }
+  | { type: 'comment'; id: string; user: UserRef | null; body: string; via?: string | null; created_at: string }
   | {
       type: 'event';
       id: string;
@@ -257,8 +239,6 @@ export interface RequestDetail {
   alternatives: AlternativeProduct[];
   attachments: Attachment[];
   timeline: TimelineEntry[];
-  /** まだ返事が来ていない返事のお願い (古い順) */
-  pending_replies: PendingReply[];
   permissions: Permissions;
   previews: LinkPreview[];
   /** 申請者の家事の実績 (レビューの判断材料) */
@@ -760,9 +740,7 @@ export type NotificationKind =
   | 'rejected'
   | 'merged'
   | 'assigned'
-  | 'purchased'
-  | 'reply_requested'
-  | 'replied';
+  | 'purchased';
 
 /** 自分宛ての通知 (GET /notifications) */
 export interface NotificationItem {

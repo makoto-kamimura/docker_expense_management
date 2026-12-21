@@ -209,8 +209,6 @@ pub struct RequestListItem {
     pub children_count: i64,
     /// 次に動くのがログインユーザーか (requests::MY_TURN)
     pub my_turn: bool,
-    /// ログインユーザーに、まだ返事をしていない返事のお願いが来ているか
-    pub asked_to_reply: bool,
     /// ログインユーザーの立場: requester / reviewer / other
     pub viewer_role: String,
 }
@@ -322,24 +320,6 @@ pub struct Attachment {
     pub created_at: DateTime<Utc>,
 }
 
-/// コメントで返事をお願いした相手と、返事をしたか
-#[derive(Debug, Clone, Serialize)]
-pub struct ReplyAsk {
-    pub user: UserRef,
-    pub answered_at: Option<DateTime<Utc>>,
-}
-
-/// まだ返事が来ていない返事のお願い (詳細画面で「返事待ち」を出す)
-#[derive(Debug, Clone, Serialize)]
-pub struct PendingReply {
-    pub comment_id: Uuid,
-    /// お願いした人 (退会していれば None)
-    pub asker: Option<UserRef>,
-    /// お願いされた人
-    pub user: UserRef,
-    pub created_at: DateTime<Utc>,
-}
-
 /// Activity 欄。コメントと操作履歴を時系列に並べたもの。
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -348,8 +328,6 @@ pub enum TimelineEntry {
         id: Uuid,
         user: Option<UserRef>,
         body: String,
-        /// このコメントで返事をお願いした相手
-        asked: Vec<ReplyAsk>,
         /// 書いた経路。AI アシスタント (MCP) から書いたものは "mcp"、画面からは null
         via: Option<String>,
         created_at: DateTime<Utc>,
@@ -420,8 +398,6 @@ pub struct RequestDetail {
     pub alternatives: Vec<AlternativeProduct>,
     pub attachments: Vec<Attachment>,
     pub timeline: Vec<TimelineEntry>,
-    /// まだ返事が来ていない返事のお願い (古い順)
-    pub pending_replies: Vec<PendingReply>,
     pub permissions: Permissions,
     /// 商品URL・比較商品の URL などのプレビュー (取得できたものだけ)
     pub previews: Vec<LinkPreview>,
@@ -720,9 +696,6 @@ pub struct RequestInput {
 #[derive(Debug, Deserialize)]
 pub struct CommentInput {
     pub body: String,
-    /// 返事をお願いする人 (ボールを渡す相手)
-    #[serde(default)]
-    pub ask_ids: Vec<Uuid>,
 }
 
 /// 担当者の変更。null なら申請者が動く

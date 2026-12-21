@@ -2,6 +2,8 @@ use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 
 use sqlx::PgPool;
+use tokio::sync::broadcast;
+use uuid::Uuid;
 
 use crate::{config::Config, mcp::oauth::OAuthVerifier, oidc::OidcClient, push::Vapid};
 
@@ -15,6 +17,8 @@ pub struct AppState {
     pub oidc: Option<Arc<OidcClient>>,
     /// MCP の OAuth のアクセストークンの検証。MCP_OAUTH_ISSUER がなければ None で、AI 連携トークンだけを受け付ける
     pub mcp_oauth: Option<Arc<OAuthVerifier>>,
+    /// 変わった稟議の ID (crate::live が DB の知らせを流し、開いている画面への SSE が受け取る)
+    pub changes: broadcast::Sender<Uuid>,
 }
 
 impl AppState {
@@ -36,6 +40,8 @@ impl AppState {
             _ => None,
         };
 
-        Ok(Self { db, config, vapid: None, oidc, mcp_oauth })
+        let (changes, _) = broadcast::channel(crate::live::BUFFER);
+
+        Ok(Self { db, config, vapid: None, oidc, mcp_oauth, changes })
     }
 }
