@@ -34,6 +34,32 @@ export function fmtDateTime(iso: string | null): string {
     : d.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+/** 時刻だけ (例: 09:05)。やり取りの各行に出す (Web と同じ) */
+export function fmtTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
+}
+
+/** 日本時間の日付のキー (同じ日のやり取りをまとめる) */
+export function dayKey(iso: string): string {
+  return new Date(iso).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' });
+}
+
+/** やり取りの日付の区切り (今日・昨日・12月20日(土)。今年でなければ年も) */
+export function fmtDay(iso: string, now = Date.now()): string {
+  const key = dayKey(iso);
+  if (key === dayKey(new Date(now).toISOString())) return '今日';
+  if (key === dayKey(new Date(now - 24 * 60 * 60 * 1000).toISOString())) return '昨日';
+  const year = (t: string | number) => new Date(t).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'short',
+    ...(year(iso) === year(now) ? {} : { year: 'numeric' }),
+  });
+}
+
 /** 「3日前」のような相対時刻 */
 export function timeAgo(iso: string, now = Date.now()): string {
   const sec = Math.round((now - new Date(iso).getTime()) / 1000);

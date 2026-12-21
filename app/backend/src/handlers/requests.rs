@@ -12,13 +12,13 @@ use crate::{
     handlers::{
         chores,
         labels::{labels_of, replace_labels},
-        notifications::{self, notify, notify_users, Notify, Parties},
+        notifications::{self, notify, Notify, Parties},
         request_types,
     },
     previews, push,
     models::{
         ActionInput, AssigneeInput, LinkPreview, RequestCategory, AlternativeInput, AlternativeProduct, Attachment, CommentInput,
-        ListQuery, Member, PendingReply, Permissions, PurchaseInput, PurchaseRequest, ReplyAsk, RequestDetail, RequestInput,
+        ListQuery, Member, Permissions, PurchaseInput, PurchaseRequest, RequestDetail, RequestInput,
         RequestKind, RequestCounts, RequestListItem, RequestRef, RequestStatus, Reviewer, ReviewerDecision, StatusCounts,
         TimelineEntry, TurnCounts, UserRef,
     },
@@ -130,15 +130,14 @@ pub async fn log_activity<'e, E: PgExecutor<'e>>(
     Ok(())
 }
 
-/// コメントを残し、書いた人宛ての返事のお願い (まだ返事をしていないもの) を返事済みにする。
-/// コメントの ID と、返事を受け取る人 (お願いした人) を返す
+/// コメントを残し、その ID を返す
 async fn add_comment(
     conn: &mut PgConnection,
     request_id: Uuid,
     user_id: Uuid,
     body: &str,
     via: Option<&str>,
-) -> ApiResult<(Uuid, Vec<Uuid>)> {
+) -> ApiResult<Uuid> {
     let (id,): (Uuid,) =
         sqlx::query_as("INSERT INTO comments (request_id, user_id, body, via) VALUES ($1, $2, $3, $4) RETURNING id")
             .bind(request_id)
@@ -147,20 +146,7 @@ async fn add_comment(
             .bind(via)
         .fetch_one(&mut *conn)
         .await?;
-    let askers: Vec<(Option<Uuid>,)> = sqlx::query_as(
-        "UPDATE reply_requests q SET answered_at = now()
-           FROM comments c
-          WHERE c.id = q.comment_id AND q.request_id = $1 AND q.user_id = $2 AND q.answered_at IS NULL
-          RETURNING c.user_id",
-    )
-    .bind(request_id)
-    .bind(user_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let mut askers: Vec<Uuid> = askers.into_iter().filter_map(|(a,)| a).collect();
-    askers.sort();
-    askers.dedup();
-    Ok((id, askers))
+    Ok(id)
 }
 
 /// 退会したメンバーは None
@@ -187,20 +173,6 @@ async fn timeline(state: &AppState, request_id: Uuid) -> ApiResult<Vec<TimelineE
     .bind(request_id)
     .fetch_all(&state.db)
     .await?;
-    // コメントで返事をお願いした相手 (コメントごと)
-    type AskRow = (Uuid, Uuid, String, Option<String>, Option<chrono::DateTime<chrono::Utc>>);
-    let asks: Vec<AskRow> = sqlx::query_as(
-        "SELECT q.comment_id, u.id, u.name, u.avatar_url, q.answered_at
-           FROM reply_requests q JOIN users u ON u.id = q.user_id
-          WHERE q.request_id = $1 ORDER BY u.name",
-    )
-    .bind(request_id)
-    .fetch_all(&state.db)
-    .await?;
-    let mut asked: std::collections::HashMap<Uuid, Vec<ReplyAsk>> = std::collections::HashMap::new();
-    for (comment_id, id, name, avatar_url, answered_at) in asks {
-        asked.entry(comment_id).or_default().push(ReplyAsk { user: UserRef { id, name, avatar_url }, answered_at });
-    }
 
     let mut entries: Vec<TimelineEntry> = comments
         .into_iter()
@@ -208,7 +180,6 @@ async fn timeline(state: &AppState, request_id: Uuid) -> ApiResult<Vec<TimelineE
             id,
             user: user_ref(uid, name, avatar),
             body,
-            asked: asked.remove(&id).unwrap_or_default(),
             via,
             created_at,
         })
@@ -225,41 +196,6 @@ async fn timeline(state: &AppState, request_id: Uuid) -> ApiResult<Vec<TimelineE
     // 同時刻 (承認 + コメントなど) は操作 → コメントの順に並べる
     entries.sort_by_key(|e| (e.created_at(), matches!(e, TimelineEntry::Comment { .. })));
     Ok(entries)
-}
-
-/// まだ返事が来ていない返事のお願い (古い順)
-async fn pending_replies(state: &AppState, request_id: Uuid) -> ApiResult<Vec<PendingReply>> {
-    type Row = (
-        Uuid,
-        chrono::DateTime<chrono::Utc>,
-        Uuid,
-        String,
-        Option<String>,
-        Option<Uuid>,
-        Option<String>,
-        Option<String>,
-    );
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT q.comment_id, q.created_at, u.id, u.name, u.avatar_url, a.id, a.name, a.avatar_url
-           FROM reply_requests q
-           JOIN users u ON u.id = q.user_id
-           JOIN comments c ON c.id = q.comment_id
-           LEFT JOIN users a ON a.id = c.user_id
-          WHERE q.request_id = $1 AND q.answered_at IS NULL
-          ORDER BY q.created_at, u.name",
-    )
-    .bind(request_id)
-    .fetch_all(&state.db)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(comment_id, created_at, uid, name, avatar_url, aid, aname, aavatar)| PendingReply {
-            comment_id,
-            asker: user_ref(aid, aname, aavatar),
-            user: UserRef { id: uid, name, avatar_url },
-            created_at,
-        })
-        .collect())
 }
 
 pub(crate) async fn build_detail(state: &AppState, me: &Member, request: PurchaseRequest) -> ApiResult<RequestDetail> {
@@ -297,7 +233,6 @@ pub(crate) async fn build_detail(state: &AppState, me: &Member, request: Purchas
             .fetch_all(&state.db)
             .await?;
     let timeline = timeline(state, id).await?;
-    let pending_replies = pending_replies(state, id).await?;
     let permissions = permissions(me, &request, &reviewers);
     const REF_SELECT: &str = "SELECT r.id, r.title, r.kind, r.type_id, r.status, u.name AS requester_name
            FROM purchase_requests r JOIN users u ON u.id = r.requester_id";
@@ -349,7 +284,6 @@ pub(crate) async fn build_detail(state: &AppState, me: &Member, request: Purchas
         alternatives,
         attachments,
         timeline,
-        pending_replies,
         permissions,
     })
 }
@@ -411,8 +345,6 @@ pub async fn list_items(state: &AppState, me: &Member, q: &ListQuery) -> ApiResu
     b.push_bind(me.id).push(")) AS children_count, ");
     push_filter(&mut b, me, MY_TURN);
     b.push(" AS my_turn, ");
-    push_filter(&mut b, me, ASKED_TO_REPLY);
-    b.push(" AS asked_to_reply, ");
     push_filter(&mut b, me, VIEWER_ROLE);
     b.push(
         " AS viewer_role
@@ -433,41 +365,27 @@ pub async fn list_items(state: &AppState, me: &Member, q: &ListQuery) -> ApiResu
     Ok(b.build_query_as().fetch_all(&state.db).await?)
 }
 
-/// 自分宛ての返事のお願いで、まだ返事をしていないものがある
-macro_rules! asked_sql {
-    () => {
-        "EXISTS (SELECT 1 FROM reply_requests q WHERE q.request_id = r.id AND q.user_id = {me} AND q.answered_at IS NULL)"
-    };
-}
-const ASKED_TO_REPLY: &str = asked_sql!();
-
 /// 次に動くのが自分か (ボールを持っているか)。`{me}` はログインユーザーの ID に置き換える。
 /// 申請/確認 = まだ判定していないレビュアー / 下書き = 申請者 / 承認済み = マージできる当事者 /
-/// マージ済み = 担当者 (いなければ申請者)。状態に関係なく、返事のお願いが来ていれば自分の番
+/// マージ済み = 担当者 (いなければ申請者)
 macro_rules! my_turn_sql {
     () => {
-        concat!(
-            "((CASE
+        "(CASE
                 WHEN r.status = 'draft' THEN r.requester_id = {me}
                 WHEN r.status = 'merged' THEN COALESCE(r.assignee_id, r.requester_id) = {me}
                 WHEN r.status = 'submitted' THEN EXISTS (
                     SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me} AND rr.decision = 'pending')
                 WHEN r.status = 'approved' THEN r.requester_id = {me} OR EXISTS (
                     SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})
-                ELSE FALSE END) OR ",
-            asked_sql!(),
-            ")"
-        )
+                ELSE FALSE END)"
     };
 }
 pub const MY_TURN: &str = my_turn_sql!();
-/// 自分が当事者 (申請者・レビュアー・担当者) の進行中の稟議か、自分が返事をお願いした稟議で、相手の対応を待っているもの
+/// 自分が当事者 (申請者・レビュアー・担当者) の進行中の稟議で、相手の対応を待っているもの
 pub const THEIR_TURN: &str = concat!(
-    "((r.status IN ('submitted', 'approved', 'merged')
-       AND (r.requester_id = {me} OR r.assignee_id = {me}
-            OR EXISTS (SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})))
-      OR EXISTS (SELECT 1 FROM reply_requests q JOIN comments c ON c.id = q.comment_id
-                  WHERE q.request_id = r.id AND c.user_id = {me} AND q.answered_at IS NULL))
+    "(r.status IN ('submitted', 'approved', 'merged')
+      AND (r.requester_id = {me} OR r.assignee_id = {me}
+           OR EXISTS (SELECT 1 FROM request_reviewers rr WHERE rr.request_id = r.id AND rr.user_id = {me})))
      AND NOT ",
     my_turn_sql!()
 );
@@ -1262,7 +1180,7 @@ pub async fn comment(
     Path(id): Path<Uuid>,
     Json(input): Json<CommentInput>,
 ) -> ApiResult<Json<RequestDetail>> {
-    post_comment(&state, &me, id, &input.body, &input.ask_ids, None).await?;
+    post_comment(&state, &me, id, &input.body, None).await?;
     detail_json(&state, &me, id).await
 }
 
@@ -1272,7 +1190,6 @@ pub async fn post_comment(
     me: &Member,
     id: Uuid,
     body: &str,
-    ask_ids: &[Uuid],
     via: Option<&str>,
 ) -> ApiResult<Uuid> {
     let req = load_request(state, me, id).await?;
@@ -1285,39 +1202,8 @@ pub async fn post_comment(
         return Err(ApiError::BadRequest("コメントを入力してください".into()));
     }
     check_text_len(body, "コメント")?;
-    // 返事をお願いする相手は、自分以外のグループのメンバー。下書きはほかの人に見えないのでお願いできない
-    let mut ask_ids = ask_ids.to_vec();
-    ask_ids.retain(|uid| *uid != me.id);
-    ask_ids.sort();
-    ask_ids.dedup();
-    if !ask_ids.is_empty() {
-        if req.status == RequestStatus::Draft {
-            return Err(ApiError::BadRequest("下書きでは返事をお願いできません".into()));
-        }
-        let (found,): (i64,) =
-            sqlx::query_as("SELECT COUNT(*) FROM family_members WHERE family_id = $1 AND user_id = ANY($2)")
-                .bind(me.family_id)
-                .bind(&ask_ids)
-                .fetch_one(&state.db)
-                .await?;
-        if found as usize != ask_ids.len() {
-            return Err(ApiError::BadRequest("返事をお願いする相手は、グループのメンバーから選んでください".into()));
-        }
-    }
-    let mut tx = state.db.begin().await?;
-    let (comment_id, askers) = add_comment(&mut tx, id, me.id, body, via).await?;
-    sqlx::query("INSERT INTO reply_requests (request_id, comment_id, user_id) SELECT $1, $2, UNNEST($3::uuid[])")
-        .bind(id)
-        .bind(comment_id)
-        .bind(&ask_ids)
-        .execute(&mut *tx)
-        .await?;
-    let mut sent = notify_users(&mut tx, id, me.id, Notify::ReplyRequested, &ask_ids).await?;
-    // 返事をもらった人に知らせる。続けてその人に返事をお願いしたときは、返事のお願いの通知だけにする
-    let replied: Vec<Uuid> = askers.into_iter().filter(|uid| !ask_ids.contains(uid)).collect();
-    sent.extend(notify_users(&mut tx, id, me.id, Notify::Replied, &replied).await?);
-    tx.commit().await?;
-    push::deliver(state, sent);
+    // コメントは通知しない。開いている画面には、変更の知らせ (live) ですぐに出る
+    let comment_id = add_comment(&mut *state.db.acquire().await?, id, me.id, body, via).await?;
     Ok(comment_id)
 }
 

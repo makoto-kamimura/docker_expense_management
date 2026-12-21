@@ -159,7 +159,7 @@ export default function RequestsScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '700', color: C.fg }}>{money(item.actual_price ?? item.price, item.currency)}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <StatusBadge status={item.status} myTurn={item.my_turn} asked={item.asked_to_reply} />
+                <StatusBadge status={item.status} myTurn={item.my_turn} />
                 <Text style={s.muted}>
                   {item.requester_name} の申請 · レビュアー: {item.reviewer_names.join('、') || '—'}
                   {item.assignee_name ? ` · 担当: ${item.assignee_name}` : ''}

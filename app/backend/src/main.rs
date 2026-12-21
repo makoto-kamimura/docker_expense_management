@@ -2,6 +2,7 @@ mod auth;
 mod config;
 mod error;
 mod handlers;
+mod live;
 mod mcp;
 mod migrate;
 mod models;
@@ -43,6 +44,9 @@ async fn main() -> anyhow::Result<()> {
     seed::seed(&state).await?;
     // 既存の稟議の URL のプレビューをバックグラウンドで取得する
     previews::backfill(&state).await?;
+
+    // 稟議の変更を、開いている画面へ知らせる (README 9.3 節)
+    tokio::spawn(live::listen(state.db.clone(), state.changes.clone()));
 
     // MCP の呼び出しの記録 (90 日) とべき等のキー (24 時間) を毎日消す
     if cfg.mcp.enabled {
@@ -130,6 +134,7 @@ async fn main() -> anyhow::Result<()> {
                 .put(handlers::requests::update)
                 .delete(handlers::requests::delete),
         )
+        .route("/requests/:id/events", get(live::events))
         .route("/requests/:id/submit", post(handlers::requests::submit))
         .route("/requests/:id/approve", post(handlers::requests::approve))
         .route("/requests/:id/reject", post(handlers::requests::reject))

@@ -222,11 +222,9 @@ export async function requestActionAction(
   return r;
 }
 
-/** コメントする。askIds の人には返事をお願いする (ボールを渡す) */
-export async function commentAction(id: string, body: string, askIds: string[] = []): Promise<Result> {
-  const r = await attempt(() =>
-    apiFetch(`/requests/${id}/comments`, { method: 'POST', body: JSON.stringify({ body, ask_ids: askIds }) }),
-  );
+/** コメントする */
+export async function commentAction(id: string, body: string): Promise<Result> {
+  const r = await attempt(() => apiFetch(`/requests/${id}/comments`, { method: 'POST', body: JSON.stringify({ body }) }));
   revalidatePath(`/requests/${id}`);
   revalidatePath('/requests');
   return r;

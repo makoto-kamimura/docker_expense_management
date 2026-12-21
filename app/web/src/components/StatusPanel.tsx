@@ -97,7 +97,7 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
           icon="eye"
           color="yellow"
           title="あなたのレビューが依頼されています"
-          sub="金額・理由・リンク・資料を確認して、承認か却下を選んでください。直してほしいことは、下のコメント欄で「返事のお願い」を付けて申請者に伝えます。"
+          sub="金額・理由・リンク・資料を確認して、承認か却下を選んでください。直してほしいことは、下のコメント欄で申請者に伝えます。"
         >
           {errorBox}
           <textarea

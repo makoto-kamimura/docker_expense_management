@@ -1,4 +1,4 @@
-//! 通知: 稟議のボールが自分に来たとき (レビューの依頼・確認の依頼・承認・却下・マージ・担当・返事のお願いなど) に、
+//! 通知: 稟議のボールが自分に来たとき (レビューの依頼・確認の依頼・承認・却下・マージ・担当など) に、
 //! 相手に知らせる。アプリ内の通知 (ベルと一覧) に残し、購読している端末には Web Push でも送る (crate::push)。
 
 use axum::{
@@ -20,7 +20,7 @@ use crate::{
 /// 一覧に出す件数
 const LIST_LIMIT: i64 = 50;
 
-/// 通知する出来事。ふつうのコメントは通知せず、返事のお願いと、その返事だけを知らせる
+/// 通知する出来事。コメントは通知しない (開いている画面にはすぐに出る。README 9.3 節)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notify {
     /// 申請 (→ レビュアー)
@@ -39,10 +39,6 @@ pub enum Notify {
     Assigned,
     /// 完了の報告 (購入済み・行ってきた・やった) (→ 申請者・レビュアー)
     Purchased,
-    /// コメントでの返事のお願い (→ お願いされた人。notify_users で宛先を指定する)
-    ReplyRequested,
-    /// 返事のお願いへの返事 (→ お願いした人。notify_users で宛先を指定する)
-    Replied,
 }
 
 impl Notify {
@@ -56,8 +52,6 @@ impl Notify {
             Self::Merged => "merged",
             Self::Assigned => "assigned",
             Self::Purchased => "purchased",
-            Self::ReplyRequested => "reply_requested",
-            Self::Replied => "replied",
         }
     }
 }
@@ -70,7 +64,7 @@ pub struct Parties<'a> {
     pub assignee_id: Option<Uuid>,
 }
 
-/// 通知を受け取る人。操作した本人には送らない。返事のお願いと返事は宛先を指定するので、ここでは誰にも送らない
+/// 通知を受け取る人。操作した本人には送らない
 pub fn recipients(kind: Notify, parties: &Parties, actor_id: Uuid) -> Vec<Uuid> {
     let (to_requester, to_reviewers, to_assignee) = match kind {
         Notify::ReviewRequested | Notify::Revised => (false, true, false),
@@ -78,7 +72,6 @@ pub fn recipients(kind: Notify, parties: &Parties, actor_id: Uuid) -> Vec<Uuid> 
         Notify::Reopened | Notify::Merged => (true, true, true),
         Notify::Assigned => (false, false, true),
         Notify::Purchased => (true, true, false),
-        Notify::ReplyRequested | Notify::Replied => (false, false, false),
     };
     let mut ids: Vec<Uuid> = Vec::new();
     if to_requester {
@@ -111,8 +104,6 @@ pub fn message(kind: &str, actor: Option<&str>) -> String {
         "merged" => format!("{who} がマージしました"),
         "assigned" => format!("{who} があなたを担当者にしました"),
         "purchased" => format!("{who} が完了を報告しました"),
-        "reply_requested" => format!("{who} から返事のお願いがあります"),
-        "replied" => format!("{who} から返事がありました"),
         _ => format!("{who} が稟議を更新しました"),
     }
 }
@@ -128,8 +119,8 @@ pub async fn notify(
     notify_users(conn, request_id, actor_id, kind, &recipients(kind, parties, actor_id)).await
 }
 
-/// 宛先を指定して通知を作る (返事のお願いと返事)。操作した本人には送らない
-pub async fn notify_users(
+/// 宛先を指定して通知を作る。操作した本人には送らない
+async fn notify_users(
     conn: &mut PgConnection,
     request_id: Uuid,
     actor_id: Uuid,
@@ -345,23 +336,11 @@ mod tests {
     }
 
     #[test]
-    fn replies_are_sent_only_to_named_users() {
-        let (requester, a) = (Uuid::new_v4(), Uuid::new_v4());
-        let reviewers = [a];
-        let p = parties(requester, &reviewers, None);
-        for kind in [Notify::ReplyRequested, Notify::Replied] {
-            assert!(recipients(kind, &p, a).is_empty(), "{kind:?}");
-        }
-    }
-
-    #[test]
     fn message_names_the_actor() {
         assert_eq!(message("revised", Some("パパ")), "パパ が内容を直しました");
         // 以前の通知も読める
         assert_eq!(message("changes_requested", Some("ママ")), "ママ から確認の依頼があります");
         assert_eq!(message("approved", None), "メンバー が承認しました");
         assert_eq!(message("assigned", Some("ママ")), "ママ があなたを担当者にしました");
-        assert_eq!(message("reply_requested", Some("パパ")), "パパ から返事のお願いがあります");
-        assert_eq!(message("replied", Some("子ども")), "子ども から返事がありました");
     }
 }

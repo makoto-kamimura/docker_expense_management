@@ -87,24 +87,22 @@ export function statusColor(status: RequestStatus): string {
   return group[STATUS_GROUP[status]];
 }
 
-/** 状態のラベル。myTurn なら「あなたの番」、asked なら「返事のお願い」を添える */
-export function StatusBadge({ status, hint, myTurn, asked }: {
+/** 状態のラベル。myTurn なら「あなたの番」を添える */
+export function StatusBadge({ status, hint, myTurn }: {
   status: RequestStatus;
   hint?: boolean;
   myTurn?: boolean;
-  asked?: boolean;
 }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       <Text style={[s.status, { backgroundColor: statusColor(status) }]}>{statusLabel(status)}</Text>
       {myTurn && <TurnChip />}
-      {asked && <TurnChip label="↩ 返事のお願い" />}
       {hint && <Text style={s.ja}>{statusHint(status)}</Text>}
     </View>
   );
 }
 
-/** 次に動くのが自分であることの印 (label で「返事のお願い」などにも使う) */
+/** 次に動くのが自分であることの印 */
 export function TurnChip({ label = '→ あなたの番' }: { label?: string }) {
   return (
     <Text style={{ color: C.yellow, backgroundColor: C.attentionSubtle, borderColor: C.attentionBorderMuted, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, fontSize: 12, fontWeight: '700', overflow: 'hidden' }}>

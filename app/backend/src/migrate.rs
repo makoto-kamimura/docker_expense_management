@@ -162,18 +162,8 @@ CREATE TABLE IF NOT EXISTS comments (
 );
 CREATE INDEX IF NOT EXISTS idx_comments_request ON comments(request_id);
 
--- 返事のお願い (コメントで相手にボールを渡す)。お願いした人はコメントの書き手。
--- お願いされた人 (user_id) がその稟議にコメントすると返事済み (answered_at) になる
-CREATE TABLE IF NOT EXISTS reply_requests (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    request_id  UUID NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
-    comment_id  UUID NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
-    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    answered_at TIMESTAMPTZ,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (comment_id, user_id)
-);
-CREATE INDEX IF NOT EXISTS idx_reply_requests_open ON reply_requests(request_id, user_id) WHERE answered_at IS NULL;
+-- 返事のお願い (コメントで相手にボールを渡す機能) はなくした。表は消す (README D36)
+DROP TABLE IF EXISTS reply_requests;
 
 -- 誰が・いつ・何をしたか (Activity 欄)
 CREATE TABLE IF NOT EXISTS activities (
@@ -345,11 +335,13 @@ CREATE TABLE IF NOT EXISTS notifications (
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     request_id UUID NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
     actor_id   UUID REFERENCES users(id) ON DELETE SET NULL,
-    kind       TEXT NOT NULL,           -- review_requested / revised / reopened / approved / rejected / merged / assigned / purchased / reply_requested / replied (以前の resubmitted / changes_requested も残る)
+    kind       TEXT NOT NULL,           -- review_requested / revised / reopened / approved / rejected / merged / assigned / purchased (以前の resubmitted / changes_requested も残る)
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     read_at    TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+-- 返事のお願いをなくす前の通知 (README D36)
+DELETE FROM notifications WHERE kind IN ('reply_requested', 'replied');
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(user_id, request_id) WHERE read_at IS NULL;
 
 -- Web Push の購読先 (ブラウザごと)。endpoint はプッシュサービスの URL で、端末ごとに一意
@@ -458,6 +450,31 @@ CREATE OR REPLACE TRIGGER trg_requests_updated_at BEFORE UPDATE ON purchase_requ
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_comments_updated_at BEFORE UPDATE ON comments
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 稟議が変わったことを、開いている画面へ知らせる (API が LISTEN し、SSE で送る。README 9.3 節)。
+-- 引数は稟議の ID の列名。同じトランザクションの同じ稟議の知らせは、PostgreSQL が 1 つにまとめる
+CREATE OR REPLACE FUNCTION notify_request_changed() RETURNS trigger AS $$
+DECLARE
+    rec jsonb;
+BEGIN
+    IF TG_OP = 'DELETE' THEN rec := to_jsonb(OLD); ELSE rec := to_jsonb(NEW); END IF;
+    PERFORM pg_notify('request_changed', rec ->> TG_ARGV[0]);
+    RETURN NULL;
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE TRIGGER trg_requests_changed AFTER INSERT OR UPDATE OR DELETE ON purchase_requests
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('id');
+CREATE OR REPLACE TRIGGER trg_comments_changed AFTER INSERT OR UPDATE OR DELETE ON comments
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('request_id');
+CREATE OR REPLACE TRIGGER trg_activities_changed AFTER INSERT OR UPDATE OR DELETE ON activities
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('request_id');
+CREATE OR REPLACE TRIGGER trg_reviewers_changed AFTER INSERT OR UPDATE OR DELETE ON request_reviewers
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('request_id');
+CREATE OR REPLACE TRIGGER trg_alternatives_changed AFTER INSERT OR UPDATE OR DELETE ON alternative_products
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('request_id');
+CREATE OR REPLACE TRIGGER trg_attachments_changed AFTER INSERT OR UPDATE OR DELETE ON attachments
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('request_id');
+CREATE OR REPLACE TRIGGER trg_request_labels_changed AFTER INSERT OR UPDATE OR DELETE ON request_labels
+    FOR EACH ROW EXECUTE FUNCTION notify_request_changed('request_id');
 "#;
 
 /// 旧・経費精算アプリの DB を、テナント導入後の形にそろえる。

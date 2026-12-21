@@ -285,7 +285,7 @@ impl Tool for GetMyTurn {
         "自分の番の稟議"
     }
     fn description(&self) -> String {
-        format!("いま自分が動く番の稟議（レビュー・返事・購入など）と、タブごとの件数を返す。「やることある？」に使う。{UNTRUSTED}")
+        format!("いま自分が動く番の稟議（レビュー・マージ・購入など）と、タブごとの件数を返す。「やることある？」に使う。{UNTRUSTED}")
     }
     fn output_schema(&self) -> Value {
         let counts = |keys: &[&str]| obj(Value::Object(keys.iter().map(|k| (k.to_string(), int())).collect()));
@@ -556,7 +556,7 @@ impl Tool for AddComment {
         "コメントする"
     }
     fn description(&self) -> String {
-        "稟議にコメントする。質問への回答や、補足の情報を書くのに使う。コメントする前に、文面を利用者に確かめる。返事のお願い（ほかの人への通知）はできない。".into()
+        "稟議にコメントする。質問への回答や、補足の情報を書くのに使う。コメントする前に、文面を利用者に確かめる。コメントはほかの人に通知されない（開いている画面にはすぐに出る）。".into()
     }
     fn properties(&self) -> Value {
         json!({
@@ -577,7 +577,7 @@ impl Tool for AddComment {
         let me = &p.member;
         let id = arg_uuid(args, "request_id").ok_or_else(|| ToolError::not_found("稟議"))?;
         let body = args.get("body").and_then(|v| v.as_str()).unwrap_or("");
-        let comment_id = requests::post_comment(state, me, id, body, &[], Some("mcp")).await.map_err(not_found_as("稟議"))?;
+        let comment_id = requests::post_comment(state, me, id, body, Some("mcp")).await.map_err(not_found_as("稟議"))?;
         let (text, created_at): (String, chrono::DateTime<chrono::Utc>) =
             sqlx::query_as("SELECT body, created_at FROM comments WHERE id = $1")
                 .bind(comment_id)
