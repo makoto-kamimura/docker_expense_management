@@ -8,7 +8,6 @@ import { STATUS_FILTERS, STATUS_GROUP, parseStatusFilter, statusLabel, typeOf, t
 import LabelChip from '@/components/LabelChip';
 import Octicon, { statusIcon } from '@/components/Octicon';
 import StatusBadge from '@/components/StatusBadge';
-import { Thumb } from '@/components/LinkCard';
 import { NarrowDiagram, WideDiagram, type FlowNav } from '@/components/FlowDiagram';
 import BranchGraph from '@/components/BranchGraph';
 import type { GraphBranch } from '@/lib/graph';
@@ -153,15 +152,33 @@ function RequestRow({ r, types }: { r: RequestListItem; types: RequestType[] }) 
         </div>
         <LinkedRequests r={r} types={types} />
       </div>
-      <div className="req-side">
-        {r.preview_id && <Thumb id={r.preview_id} size={40} />}
-        <span className="req-price">{money(r.actual_price ?? r.price, r.currency)}</span>
-        {r.comment_count > 0 && (
-          <span title="コメント"><Octicon name="comment" /> {r.comment_count}</span>
-        )}
-      </div>
+      <RowSnippet r={r} />
     </div>
   );
+}
+
+/** 行の右: いちばん新しいコメント (なければ申請の内容) を、枠に収まる行数だけ出す */
+function RowSnippet({ r }: { r: RequestListItem }) {
+  const c = r.latest_comment;
+  const text = oneLine(c ? c.body : r.reason);
+  if (!text) return null;
+  return (
+    <p className="req-snippet" title={text}>
+      {c ? (
+        <span className="req-snippet-who">
+          <Octicon name="comment" size={12} /> {r.comment_count} · {c.user_name ?? 'メンバー'}
+        </span>
+      ) : (
+        <span className="req-snippet-who">申請の内容</span>
+      )}
+      {text}
+    </p>
+  );
+}
+
+/** 改行と続いた空白を 1 つの空白にまとめる (一覧では数行に詰めて出すため) */
+function oneLine(s: string): string {
+  return s.replace(/\s+/g, ' ').trim();
 }
 
 /** 紐づいた稟議 (分岐元・分岐先) の折りたたみ。紐づいた稟議がない行には出さない */

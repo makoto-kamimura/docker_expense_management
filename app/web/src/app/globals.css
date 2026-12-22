@@ -346,8 +346,17 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .filter-box-title { color: var(--muted); font-size: 12px; font-weight: 600; }
 .filter-count { margin-left: auto; }
 .list-filters .filters a.on .counter { background: var(--fg); color: var(--bg); }
-.req-side { display: flex; align-items: center; gap: 16px; white-space: nowrap; color: var(--muted); font-size: 12px; }
-.req-price { font-weight: 600; font-size: 14px; color: var(--fg); font-variant-numeric: tabular-nums; }
+/* 行の右: いちばん新しいコメント (なければ申請の内容)。3 行に収め、あふれたら … */
+.req-snippet {
+  flex: 0 0 min(40%, 360px); min-width: 0; margin: 0;
+  color: var(--fg); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.req-snippet-who { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; color: var(--muted); font-weight: 600; }
+@media (max-width: 720px) {
+  .req-item { flex-wrap: wrap; }
+  .req-snippet { flex-basis: 100%; -webkit-line-clamp: 2; line-clamp: 2; }
+}
 .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
 .empty h3 { color: var(--fg); font-size: 20px; }
 
@@ -701,7 +710,6 @@ table.diff td { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Con
 @media (max-width: 600px) { .link-card img { width: 96px; height: 72px; } }
 .thumb { border-radius: 6px; object-fit: cover; border: 1px solid var(--border); background: var(--subtle); flex: none; display: inline-block; vertical-align: middle; }
 .thumb-empty { border-style: dashed; }
-.req-item .thumb { margin-top: 2px; }
 
 /* ---- 家事のコミット ---- */
 .contrib { display: inline-flex; flex-direction: column; gap: 6px; max-width: 100%; overflow-x: auto; }
@@ -740,7 +748,7 @@ table.diff td { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Con
 .chore-member .chore-summary { margin-top: 0; flex: 1; min-width: 200px; }
 .side-section .chore-numbers { font-size: 12px; }
 .side-section .chore-numbers strong { font-size: 14px; }
-.chore-desc { line-height: 1.4; }
+.chore-desc { line-height: 1.4; max-width: 100%; overflow-wrap: anywhere; white-space: pre-line; }
 /* 設定画面: 説明の入力欄は名前の下の行に全幅で出す */
 .chore-desc-input { flex-basis: 100%; }
 /* 家事の見本画像 (きれいな状態) */
@@ -748,7 +756,7 @@ table.diff td { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Con
 .chore-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .chore-thumb-icon { position: absolute; left: 6px; bottom: 4px; font-size: 20px; line-height: 1; filter: drop-shadow(0 1px 1px #0006); }
 .chore-name a { color: inherit; }
-.chore-detail-desc { margin: -8px 0 16px; color: var(--muted); }
+.chore-detail-desc { margin: -8px 0 16px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-line; }
 .sample-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .sample { margin: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; }
 .sample > a { display: block; aspect-ratio: 4 / 3; background: var(--subtle); }
