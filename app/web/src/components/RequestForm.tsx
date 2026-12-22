@@ -1,5 +1,5 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import {
   KIND_TEXT,
   submitMissing,
@@ -9,6 +9,7 @@ import {
 } from '@/lib/types';
 import LabelChip from './LabelChip';
 import Markdown from './Markdown';
+import PolishPanel, { type PolishAdoption } from './PolishPanel';
 
 export interface AlternativeDraft {
   name: string;
@@ -47,6 +48,7 @@ export default function RequestForm({
   selfId,
   currency,
   canSubmit = true,
+  polish = false,
 }: {
   action: (fd: FormData) => Promise<{ error?: string }>;
   defaults?: RequestDraft;
@@ -60,6 +62,8 @@ export default function RequestForm({
   currency: string;
   /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
   canSubmit?: boolean;
+  /** 「AI で整える」を出す (サーバーで使え、この人が使えるとき。README 8.9 節) */
+  polish?: boolean;
 }) {
   const [alternatives, setAlternatives] = useState<AlternativeDraft[]>(defaults?.alternatives ?? []);
   const [reviewers, setReviewers] = useState<string[]>(defaults?.reviewer_ids ?? []);
@@ -88,8 +92,58 @@ export default function RequestForm({
   const toggleReviewer = (id: string) =>
     setReviewers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
+  const formRef = useRef<HTMLFormElement>(null);
+  // 「AI で整える」に渡す、入力中の内容
+  const collectForPolish = () => {
+    const fd = new FormData(formRef.current ?? undefined);
+    const text = (name: string) => String(fd.get(name) ?? '').trim();
+    const orNull = (name: string) => text(name) || null;
+    const price = text('price');
+    return {
+      kind,
+      type_name: type?.name ?? null,
+      title: text('title'),
+      reason: reasonText,
+      notes: notesText,
+      approval_tasks: tasksText,
+      product_name: orNull('product_name'),
+      seller: orNull('seller'),
+      price: price === '' ? null : Number(price),
+      product_url: orNull('product_url'),
+      planned_date: orNull('planned_date'),
+      end_date: orNull('end_date'),
+      alternatives: alternatives
+        .filter((a) => a.name.trim())
+        .map((a) => ({ name: a.name, price: a.price === '' ? null : Number(a.price), url: a.url || null, notes: a.notes || null })),
+    };
+  };
+  // AI の案から選んだ項目を入力欄に入れる (保存はしない)
+  const adoptPolish = (a: PolishAdoption) => {
+    if (a.title !== undefined) {
+      const input = formRef.current?.elements.namedItem('title');
+      if (input instanceof HTMLInputElement) input.value = a.title;
+    }
+    if (a.reason !== undefined) setReasonText(a.reason);
+    if (a.notes !== undefined) setNotesText(a.notes);
+    if (a.approval_tasks !== undefined) setTasksText(a.approval_tasks);
+    if (a.alternatives.length > 0) {
+      setAlternatives((prev) =>
+        [
+          ...prev.filter((x) => x.name.trim() || x.price || x.url || x.notes),
+          ...a.alternatives.map((x) => ({
+            name: x.name,
+            price: x.price == null ? '' : String(x.price),
+            url: x.url ?? '',
+            notes: x.notes,
+          })),
+        ].slice(0, 20),
+      );
+    }
+  };
+
   return (
     <form
+      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
         const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
@@ -329,6 +383,15 @@ export default function RequestForm({
         onChange={setNotesText}
         hint="資料 (見積書・スクリーンショット・PDF) は保存後に添付できます。"
       />
+
+      {polish && (
+        <PolishPanel
+          collect={collectForPolish}
+          onAdopt={adoptPolish}
+          currency={currency}
+          labels={{ reason: t.reason, alternatives: t.alternatives }}
+        />
+      )}
 
       <div className="actions" style={{ justifyContent: 'flex-end' }}>
         {canSubmit && reviewers.length === 0 && (

@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { apiFetch, getRequestOr404 } from '@/lib/api';
+import { apiFetch, getRequestOr404, polishAllowed } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { saveRequestAction } from '@/lib/actions';
 import RequestForm from '@/components/RequestForm';
@@ -9,11 +9,12 @@ import type { Label, Member, RequestType } from '@/lib/types';
 export default async function EditRequestPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const user = await requireUser();
-  const [d, members, labels, allTypes] = await Promise.all([
+  const [d, members, labels, allTypes, polish] = await Promise.all([
     getRequestOr404(params.id),
     apiFetch<Member[]>('/family/members'),
     apiFetch<Label[]>('/labels'),
     apiFetch<RequestType[]>('/request-types'),
+    polishAllowed(),
   ]);
   if (!d.permissions.can_edit) redirect(`/requests/${params.id}`);
   const r = d.request;
@@ -35,6 +36,7 @@ export default async function EditRequestPage(props: { params: Promise<{ id: str
         currency={r.currency}
         defaults={draftFromDetail(d)}
         canSubmit={r.status === 'draft'}
+        polish={polish && r.status === 'draft'}
       />
     </div>
   );

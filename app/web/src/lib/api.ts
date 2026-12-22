@@ -65,3 +65,13 @@ export async function getRequestOr404(id: string): Promise<RequestDetail> {
     throw e;
   }
 }
+
+/** 「AI で整える」をこの人に出すか (README 8.9 節)。API が古いなどで聞けなければ出さない */
+export async function polishAllowed(): Promise<boolean> {
+  try {
+    const s = await apiFetch<{ enabled: boolean; allowed: boolean }>('/ai/polish');
+    return s.enabled && s.allowed;
+  } catch {
+    return false;
+  }
+}

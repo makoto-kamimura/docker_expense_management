@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { apiFetch, getApiBase } from './api';
 import { COOKIE_NAME, COOKIE_OPTIONS } from './auth-cookie';
-import type { Member, RequestDetail } from './types';
+import type { Member, PolishInput, PolishJob, RequestDetail } from './types';
 
 type Result = { error?: string };
 
@@ -516,4 +516,26 @@ export async function savePushSubscriptionAction(sub: { endpoint: string; keys: 
 
 export async function deletePushSubscriptionAction(endpoint: string): Promise<Result> {
   return attempt(() => apiFetch('/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint }) }));
+}
+
+// ---------------------------------------------------------------------------
+// 「AI で整える」(README 8.9 節)。案は保存しない
+// ---------------------------------------------------------------------------
+
+/** 整える処理を始める。Web で調べると時間がかかるので、ジョブの ID を返して結果は getPolishAction で取りに行く */
+export async function startPolishAction(input: PolishInput): Promise<Result & { jobId?: string }> {
+  try {
+    const r = await apiFetch<{ job_id: string }>('/ai/polish', { method: 'POST', body: JSON.stringify(input) });
+    return { jobId: r.job_id };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function getPolishAction(jobId: string): Promise<PolishJob> {
+  try {
+    return await apiFetch<PolishJob>(`/ai/polish/${encodeURIComponent(jobId)}`);
+  } catch (e) {
+    return { status: 'error', error: (e as Error).message };
+  }
 }

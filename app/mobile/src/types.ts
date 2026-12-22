@@ -781,3 +781,37 @@ export interface McpSettings {
   max_tokens: number;
   recent_calls: { at: string; tool: string; title: string; ok: boolean; error_code: string | null }[];
 }
+
+/** 「AI で整える」に渡す、入力中の稟議の内容 (README 8.9 節) */
+export interface PolishInput {
+  kind: RequestKind;
+  type_name: string | null;
+  title: string;
+  reason: string;
+  notes: string;
+  approval_tasks: string;
+  product_name: string | null;
+  seller: string | null;
+  price: number | null;
+  product_url: string | null;
+  planned_date: string | null;
+  end_date: string | null;
+  alternatives: { name: string; price: number | null; url: string | null; notes: string | null }[];
+}
+
+/** 「AI で整える」の案。保存はせず、見比べて採用した項目だけを入力欄に入れる */
+export interface Polished {
+  title: string;
+  reason: string;
+  notes: string;
+  approval_tasks: string;
+  missing: string[];
+  alternatives: { name: string; price: number | null; url: string | null; notes: string }[];
+  sources: { title: string; url: string }[];
+  summary: string;
+}
+
+export type PolishJob =
+  | { status: 'running' }
+  | { status: 'done'; result: Polished }
+  | { status: 'error'; error: string };

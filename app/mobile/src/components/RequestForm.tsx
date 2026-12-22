@@ -13,6 +13,7 @@ import {
 import { LabelChip } from './Labels';
 import { Button, C, Card, s } from './ui';
 import Markdown from './Markdown';
+import PolishCard, { usePolishAllowed, type PolishAdoption } from './PolishCard';
 
 interface AltDraft {
   name: string;
@@ -134,6 +135,43 @@ export default function RequestForm({
 
   const setAlt = (i: number, patch: Partial<AltDraft>) =>
     setAlts((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+
+  // 「AI で整える」(README 8.9 節)。下書き (新規・複製を含む) のときだけ出す
+  const polishAllowed = usePolishAllowed();
+  const isDraft = !r || copy || r.status === 'draft';
+  const nul = (v: string) => v.trim() || null;
+  const collectForPolish = () => ({
+    kind,
+    type_name: type?.name ?? null,
+    title: title.trim(),
+    reason,
+    notes,
+    approval_tasks: tasks,
+    product_name: nul(productName),
+    seller: nul(seller),
+    price: price.trim() === '' ? null : Number(price),
+    product_url: nul(productUrl),
+    planned_date: nul(plannedDate),
+    end_date: t.hasEndDate ? nul(endDate) : null,
+    alternatives: alts
+      .filter((a) => a.name.trim())
+      .map((a) => ({ name: a.name.trim(), price: a.price === '' ? null : Number(a.price), url: nul(a.url), notes: nul(a.notes) })),
+  });
+  // AI の案から選んだ項目を入力欄に入れる (保存はしない)
+  const adoptPolish = (a: PolishAdoption) => {
+    if (a.title !== undefined) setTitle(a.title);
+    if (a.reason !== undefined) setReason(a.reason);
+    if (a.notes !== undefined) setNotes(a.notes);
+    if (a.approval_tasks !== undefined) setTasks(a.approval_tasks);
+    if (a.alternatives.length > 0) {
+      setAlts((prev) =>
+        [
+          ...prev.filter((x) => x.name.trim() || x.price || x.url || x.notes),
+          ...a.alternatives.map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })),
+        ].slice(0, 20),
+      );
+    }
+  };
 
   const scroll = useRef<ScrollViewInstance>(null);
   // 申請に足りない項目 (ボタンは無効にせず、押したときと、ボタンの下に表示する)
@@ -359,6 +397,15 @@ export default function RequestForm({
         )}
         <Text style={[s.muted, { marginTop: 6, fontSize: 12 }]}>資料は保存後に添付できます。Markdown が使えます。</Text>
       </Card>
+
+      {polishAllowed && isDraft && (
+        <PolishCard
+          collect={collectForPolish}
+          onAdopt={adoptPolish}
+          currency={currency}
+          labels={{ reason: t.reason, alternatives: t.alternatives }}
+        />
+      )}
 
       <View style={{ gap: 8 }}>
         {canSubmit && (

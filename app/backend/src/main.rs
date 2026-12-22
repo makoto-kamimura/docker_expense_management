@@ -94,6 +94,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/me/identities/sso/intent", post(handlers::sso::intent))
         .route("/me/sso-only", put(handlers::sso::set_sso_only))
         .route("/ocr", post(handlers::ocr::scan))
+        .route("/ai/polish", get(handlers::polish::status).post(handlers::polish::start))
+        .route("/ai/polish/:id", get(handlers::polish::result))
         .route("/family", get(handlers::family::get).put(handlers::family::update))
         .route("/family/invite-code", post(handlers::family::regenerate_invite_code))
         .route("/family/members", get(handlers::family::members))
