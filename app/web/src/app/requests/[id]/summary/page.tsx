@@ -67,7 +67,7 @@ export default async function SummaryPage(props: { params: Promise<{ id: string 
           {r.notes && (
             <div className="slide-block" style={{ marginTop: 16 }}>
               <h3>メモ</h3>
-              <p className="pre">{r.notes}</p>
+              <Markdown>{r.notes}</Markdown>
             </div>
           )}
         </div>

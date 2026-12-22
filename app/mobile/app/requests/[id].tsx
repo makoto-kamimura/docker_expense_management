@@ -270,7 +270,7 @@ export default function RequestDetailScreen() {
           value={r.product_url ? <Text style={s.link} onPress={() => Linking.openURL(r.product_url!)}>{hostOf(r.product_url)}</Text> : '—'}
         />
         <Fact label={t.hasEndDate ? '日程' : t.date} value={dateRange(r.planned_date, r.end_date)} last={!r.notes} />
-        {r.notes && <Fact label="メモ" value={r.notes} last />}
+        {r.notes && <Fact label="メモ" value={<Markdown fontSize={14}>{r.notes}</Markdown>} last />}
       </Card>
 
       {d.alternatives.length > 0 && (
