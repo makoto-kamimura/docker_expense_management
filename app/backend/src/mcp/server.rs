@@ -483,7 +483,10 @@ pub fn target_ids(args: &Value, structured: Option<&Value>) -> Vec<String> {
         }
     };
     if let Some(obj) = args.as_object() {
-        for (k, v) in obj {
+        // 項目名の順にする (serde_json の Map の並びは、機能の組み合わせで入れた順にも名前順にもなるので頼らない)
+        let mut entries: Vec<_> = obj.iter().collect();
+        entries.sort_by(|a, b| a.0.cmp(b.0));
+        for (k, v) in entries {
             if k.ends_with("_id") {
                 add(v);
             } else if k.ends_with("_ids") {

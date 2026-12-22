@@ -1,5 +1,5 @@
 # ランタイムの debian:bookworm-slim と glibc を揃えるため bookworm 版に固定
-FROM rust:1.90-slim-bookworm AS builder
+FROM rust:1.100-slim-bookworm AS builder
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

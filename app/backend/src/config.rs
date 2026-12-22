@@ -16,6 +16,45 @@ pub struct Config {
     pub allow_password_for_sso_only: bool,
     /// MCP サーバー (AI アシスタントから使う窓口。README の 6.3 節・19.8 節)
     pub mcp: McpConfig,
+    /// 下書きの「AI で整える」(README の 8.9 節・19.9 節)
+    pub polish: PolishConfig,
+}
+
+/// 「AI で整える」の設定。`ANTHROPIC_API_KEY` がなければ使えない (ボタンを出さない)
+#[derive(Clone)]
+pub struct PolishConfig {
+    pub api_key: Option<String>,
+    /// 1 人が 1 日に使える回数
+    pub rate_per_day: u32,
+    /// 1 グループが 1 日に使える回数
+    pub family_rate_per_day: u32,
+}
+
+// API キーをログに出さない
+impl std::fmt::Debug for PolishConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PolishConfig")
+            .field("enabled", &self.api_key.is_some())
+            .field("rate_per_day", &self.rate_per_day)
+            .field("family_rate_per_day", &self.family_rate_per_day)
+            .finish()
+    }
+}
+
+impl PolishConfig {
+    fn from_env() -> anyhow::Result<Self> {
+        let number = |name: &str, default: u32| -> anyhow::Result<u32> {
+            match non_empty(name) {
+                None => Ok(default),
+                Some(v) => v.parse().map_err(|_| anyhow::anyhow!("{name} は数で指定してください: {v}")),
+            }
+        };
+        Ok(Self {
+            api_key: non_empty("ANTHROPIC_API_KEY"),
+            rate_per_day: number("AI_POLISH_RATE_PER_DAY", 10)?,
+            family_rate_per_day: number("AI_POLISH_FAMILY_RATE_PER_DAY", 30)?,
+        })
+    }
 }
 
 /// MCP サーバーの設定。`MCP_ENABLED=false` (既定) なら `/mcp` と `/.well-known/oauth-protected-resource*` は 404
@@ -178,6 +217,7 @@ impl Config {
                 Some("true" | "1" | "yes")
             ),
             mcp: McpConfig::from_env()?,
+            polish: PolishConfig::from_env()?,
         })
     }
 }

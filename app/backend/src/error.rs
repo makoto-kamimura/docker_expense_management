@@ -33,6 +33,9 @@ pub enum ApiError {
     /// 「SSO だけでログインする」にした人の、パスワードでのログイン
     #[error("sso required")]
     SsoRequired,
+    /// 回数の上限 (429)
+    #[error("too many requests: {0}")]
+    TooManyRequests(String),
 }
 
 impl IntoResponse for ApiError {
@@ -61,6 +64,7 @@ impl IntoResponse for ApiError {
             ApiError::Multipart(e) => (StatusCode::BAD_REQUEST, format!("multipart: {e}")),
             ApiError::Jwt(_) => (StatusCode::UNAUTHORIZED, "ログインが必要です".into()),
             ApiError::PasswordHash => (StatusCode::INTERNAL_SERVER_ERROR, "hash error".into()),
+            ApiError::TooManyRequests(m) => (StatusCode::TOO_MANY_REQUESTS, m.clone()),
             ApiError::SsoRequired => (
                 StatusCode::FORBIDDEN,
                 "このアカウントは SSO でのみログインできます。「SSO でログイン」を使ってください".into(),

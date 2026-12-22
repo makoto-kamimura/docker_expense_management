@@ -17,6 +17,8 @@ pub struct AppState {
     pub oidc: Option<Arc<OidcClient>>,
     /// MCP の OAuth のアクセストークンの検証。MCP_OAUTH_ISSUER がなければ None で、AI 連携トークンだけを受け付ける
     pub mcp_oauth: Option<Arc<OAuthVerifier>>,
+    /// 「AI で整える」で使う Claude の API のクライアント。ANTHROPIC_API_KEY がなければ None
+    pub claude: Option<anthropic::Client>,
     /// 変わった稟議の ID (crate::live が DB の知らせを流し、開いている画面への SSE が受け取る)
     pub changes: broadcast::Sender<Uuid>,
 }
@@ -42,6 +44,11 @@ impl AppState {
 
         let (changes, _) = broadcast::channel(crate::live::BUFFER);
 
-        Ok(Self { db, config, vapid: None, oidc, mcp_oauth, changes })
+        let claude = match &config.polish.api_key {
+            Some(key) => Some(anthropic::Client::new(key.clone())?),
+            None => None,
+        };
+
+        Ok(Self { db, config, vapid: None, oidc, mcp_oauth, claude, changes })
     }
 }

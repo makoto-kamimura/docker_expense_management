@@ -10,5 +10,6 @@ pub mod notifications;
 pub mod sso;
 pub mod mcp;
 pub mod ocr;
+pub mod polish;
 pub mod request_types;
 pub mod requests;

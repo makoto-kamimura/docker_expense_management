@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { apiFetch, getRequestOr404 } from '@/lib/api';
+import { apiFetch, getRequestOr404, polishAllowed } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { saveRequestAction } from '@/lib/actions';
 import RequestForm, { type RequestDraft } from '@/components/RequestForm';
@@ -14,11 +14,12 @@ export default async function NewRequestPage(props: { searchParams: Promise<{ ty
   }
   // 複製 (?copy=)。分岐 (?parent=) は一旦やめたので読まない (README D43)
   const copyId = searchParams.copy;
-  const [members, labels, allTypes, source] = await Promise.all([
+  const [members, labels, allTypes, source, polish] = await Promise.all([
     apiFetch<Member[]>('/family/members'),
     apiFetch<Label[]>('/labels'),
     apiFetch<RequestType[]>('/request-types'),
     copyId ? getRequestOr404(copyId) : Promise.resolve(null),
+    polishAllowed(),
   ]);
   const types = allTypes.filter((x) => !x.hidden);
   // 種類の指定 (?type=) がなければ、型の指定 (?kind=) の最初の種類にする。
@@ -53,6 +54,7 @@ export default async function NewRequestPage(props: { searchParams: Promise<{ ty
         selfId={user.id}
         currency={user.family.currency}
         defaults={defaults}
+        polish={polish}
       />
     </div>
   );

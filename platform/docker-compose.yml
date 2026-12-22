@@ -54,6 +54,10 @@ services:
       MCP_RATE_PER_MINUTE: ${MCP_RATE_PER_MINUTE:-60}
       MCP_WRITE_RATE_PER_MINUTE: ${MCP_WRITE_RATE_PER_MINUTE:-20}
       MCP_RATE_PER_DAY: ${MCP_RATE_PER_DAY:-1000}
+      # 下書きの「AI で整える」(任意)。Claude の API キーがなければボタンを出さない
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_POLISH_RATE_PER_DAY: ${AI_POLISH_RATE_PER_DAY:-10}
+      AI_POLISH_FAMILY_RATE_PER_DAY: ${AI_POLISH_FAMILY_RATE_PER_DAY:-30}
     volumes:
       - backend_uploads:/data/uploads
     ports:

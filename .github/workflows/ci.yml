@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # platform/backend/Dockerfile と同じ版
-      - run: rustup toolchain install 1.90 --profile minimal --component clippy && rustup default 1.90
+      - run: rustup toolchain install 1.100 --profile minimal --component clippy && rustup default 1.100
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/backend
