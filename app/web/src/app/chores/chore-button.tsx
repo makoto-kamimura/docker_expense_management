@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { toggleChoreCommitAction } from '@/lib/actions';
 import type { ChoreStatus } from '@/lib/types';
 import { choreScheduleLabel, periodProgressLabel } from '@/lib/format';
+import LinkedText from '@/components/LinkedText';
 
 /**
  * 家事 1 つぶんのカード。今日の分をコミット / 取り消しする。
@@ -33,7 +34,7 @@ export default function ChoreButton({ chore, linked = false }: { chore: ChoreSta
         <div className="chore-icon" aria-hidden="true">{chore.icon}</div>
       )}
       <div className="chore-name">{linked ? <Link href={detail}>{chore.name}</Link> : chore.name}</div>
-      {chore.description && <div className="chore-desc muted small">{chore.description}</div>}
+      {chore.description && <div className="chore-desc muted small"><LinkedText>{chore.description}</LinkedText></div>}
       {choreScheduleLabel(chore) && <div className="chore-schedule small">{choreScheduleLabel(chore)}</div>}
       {linked && chore.images.length > 0 && (
         <Link href={detail} className="small">📸 見本 {chore.images.length}枚</Link>

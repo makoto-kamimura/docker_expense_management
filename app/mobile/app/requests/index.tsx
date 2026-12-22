@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { apiFetch, clearToken, getToken, linkPreviewUrl } from '@/api';
+import { apiFetch, clearToken } from '@/api';
 import { money, timeAgo } from '@/format';
 import { Button, C, s, StatusBadge, statusColor } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
@@ -39,7 +39,6 @@ export default function RequestsScreen() {
   // 分岐のグラフ (絞り込みによらずグループ全体)
   const [graph, setGraph] = useState<GraphBranch[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [token, setTokenState] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -57,7 +56,6 @@ export default function RequestsScreen() {
       setTypes(typeList);
       setCounts(count);
       setMe(self);
-      setTokenState(await getToken());
     } catch (e) {
       Alert.alert('読み込めませんでした', (e as Error).message);
     } finally {
@@ -156,32 +154,39 @@ export default function RequestsScreen() {
               ...(item.my_turn && { backgroundColor: C.attentionSubtle, borderLeftWidth: 4, borderLeftColor: C.attentionBorder }),
             }}
           >
-            {item.preview_id && (
-              <Image
-                source={{ uri: linkPreviewUrl(item.preview_id), headers: token ? { Authorization: `Bearer ${token}` } : undefined }}
-                style={{ width: 48, height: 48, borderRadius: 6, backgroundColor: C.bg }}
-              />
-            )}
             <View style={{ flex: 1, gap: 4 }}>
-              {/* タイトルと金額 / 状態・申請者・レビュアー・更新 */}
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                <Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: C.fg }}>{item.title}</Text>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: C.fg }}>{money(item.actual_price ?? item.price, item.currency)}</Text>
-              </View>
+              {/* タイトル / 状態・申請者・レビュアー・更新 / いちばん新しいコメント (なければ申請の内容) */}
+              <Text style={{ fontSize: 16, fontWeight: '600', color: C.fg }}>{item.title}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <StatusBadge status={item.status} myTurn={item.my_turn} />
                 <Text style={s.muted}>
                   {item.requester_name} の申請 · レビュアー: {item.reviewer_names.join('、') || '—'}
                   {item.assignee_name ? ` · 担当: ${item.assignee_name}` : ''}
-                  {' '}· {timeAgo(item.updated_at)}に更新{item.comment_count > 0 ? ` · 💬 ${item.comment_count}` : ''}
+                  {' '}· {timeAgo(item.updated_at)}に更新
                 </Text>
               </View>
+              <Snippet item={item} />
               <Linked item={item} types={types} open={open.has(item.id)} onToggle={() => toggle(item.id)} />
             </View>
           </Pressable>
         )}
       />
     </View>
+  );
+}
+
+/** いちばん新しいコメント (なければ申請の内容) を 2 行に収めて出す */
+function Snippet({ item }: { item: RequestListItem }) {
+  const c = item.latest_comment;
+  const text = (c ? c.body : item.reason).replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return (
+    <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: C.fg }}>
+      <Text style={{ color: C.muted, fontWeight: '600' }}>
+        {c ? `💬 ${item.comment_count} · ${c.user_name ?? 'メンバー'}  ` : '申請の内容  '}
+      </Text>
+      {text}
+    </Text>
   );
 }
 

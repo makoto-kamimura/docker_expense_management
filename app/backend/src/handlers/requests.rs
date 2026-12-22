@@ -320,9 +320,9 @@ pub async fn list_items(state: &AppState, me: &Member, q: &ListQuery) -> ApiResu
                        WHERE rr.request_id = r.id ORDER BY u2.name) AS reviewer_names,
                 (SELECT au.name FROM users au WHERE au.id = r.assignee_id) AS assignee_name,
                 (SELECT COUNT(*) FROM comments c WHERE c.request_id = r.id) AS comment_count,
-                (SELECT lp.id FROM link_previews lp
-                  WHERE lp.url = COALESCE(r.final_product_url, r.product_url)
-                    AND lp.status = 'ok' AND lp.image_key IS NOT NULL) AS preview_id,
+                COALESCE((SELECT json_build_object('body', left(c.body, 400), 'user_name', cu.name)
+                            FROM comments c LEFT JOIN users cu ON cu.id = c.user_id
+                           WHERE c.request_id = r.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1), 'null'::json) AS latest_comment,
                 COALESCE((SELECT json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color, 'description', l.description)
                                           ORDER BY l.name)
                             FROM request_labels rl JOIN labels l ON l.id = rl.label_id

@@ -6,6 +6,7 @@ import type { ChoresResp } from '@/lib/types';
 import { choreScheduleLabel } from '@/lib/format';
 import ChoreButton from '../chore-button';
 import { ImageCaption, ImageUpload } from './chore-images';
+import LinkedText from '@/components/LinkedText';
 
 /** 家事 1 つの詳細。見本画像で「きれいな状態 = 保つべき状態」を示す */
 export default async function ChoreDetailPage(props: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,7 @@ export default async function ChoreDetailPage(props: { params: Promise<{ id: str
         <span aria-hidden="true">{chore.icon}</span> {chore.name}
         {chore.archived && <> <span className="label label-muted">非表示</span></>}
       </h1>
-      {chore.description && <p className="chore-detail-desc">{chore.description}</p>}
+      {chore.description && <p className="chore-detail-desc"><LinkedText>{chore.description}</LinkedText></p>}
       {choreScheduleLabel(chore) && <p className="chore-detail-desc chore-schedule">{choreScheduleLabel(chore)}</p>}
 
       <div className="box">

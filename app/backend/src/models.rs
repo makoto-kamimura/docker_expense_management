@@ -198,8 +198,8 @@ pub struct RequestListItem {
     /// 担当者の名前 (いなければ None = 申請者が動く)
     pub assignee_name: Option<String>,
     pub comment_count: i64,
-    /// 商品URL のプレビュー画像 (GET /link-previews/:id/image)
-    pub preview_id: Option<Uuid>,
+    /// いちばん新しいコメント (一覧の行の右に出す。本文は先頭 400 文字まで。なければ None)
+    pub latest_comment: sqlx::types::Json<Option<ListComment>>,
     pub labels: sqlx::types::Json<Vec<Label>>,
     /// 分岐元 (見えないときは None)
     pub parent: sqlx::types::Json<Option<LinkedRequest>>,
@@ -211,6 +211,14 @@ pub struct RequestListItem {
     pub my_turn: bool,
     /// ログインユーザーの立場: requester / reviewer / other
     pub viewer_role: String,
+}
+
+/// 一覧の行に出すコメント
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ListComment {
+    pub body: String,
+    /// 書いた人 (退会していれば None)
+    pub user_name: Option<String>,
 }
 
 /// 一覧で、行に紐づいた稟議 (分岐元・分岐先) として出す最小限の情報

@@ -108,8 +108,8 @@ export interface RequestListItem extends PurchaseRequest {
   /** 担当者の名前 (null なら申請者が動く) */
   assignee_name: string | null;
   comment_count: number;
-  /** 商品URL のプレビュー画像 ID */
-  preview_id: string | null;
+  /** いちばん新しいコメント (本文は先頭 400 文字まで。なければ null) */
+  latest_comment: { body: string; user_name: string | null } | null;
   labels: Label[];
   /** 分岐元 (見えないときは null) */
   parent: LinkedRequest | null;

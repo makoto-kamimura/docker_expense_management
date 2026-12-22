@@ -6,6 +6,7 @@ import { C, Card, s } from '@/components/ui';
 import type { ChoresResp } from '@/types';
 import { choreScheduleLabel } from '@/format';
 import { useTheme } from '@/theme';
+import LinkedText from '@/components/LinkedText';
 
 /** 家事の「きれいな状態の見本」(見るだけ。画像の追加・編集は Web で行う) */
 export default function ChoreDetailScreen() {
@@ -27,7 +28,7 @@ export default function ChoreDetailScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: 12, paddingBottom: 48 }}>
       <Text style={{ fontSize: 22, fontWeight: '600', color: C.fg }}>{chore.icon} {chore.name}</Text>
-      {!!chore.description && <Text style={[s.muted, { marginTop: 4 }]}>{chore.description}</Text>}
+      {!!chore.description && <Text style={[s.muted, { marginTop: 4 }]}><LinkedText>{chore.description}</LinkedText></Text>}
       {!!choreScheduleLabel(chore) && <Text style={{ marginTop: 4, color: C.fg }}>{choreScheduleLabel(chore)}</Text>}
       <View style={{ height: 8 }} />
       <Card title="きれいな状態の見本" ja="この状態を保てたらコミット">
