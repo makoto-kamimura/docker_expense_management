@@ -275,14 +275,14 @@ CREATE TABLE IF NOT EXISTS request_labels (
 );
 CREATE INDEX IF NOT EXISTS idx_request_labels_label ON request_labels(label_id);
 
--- 稟議の種類 (グループごと)。base は入力項目や完了の表現を決める型 (欲しいもの型 / 行きたいところ型 / やりたいこと型)。
+-- 稟議の種類 (グループごと)。base は入力項目や完了の表現を決める型 (買う型 / 行く型 / する型)。
 -- 初期の種類は families.types_seeded で一度だけ入れる
 ALTER TABLE families ADD COLUMN IF NOT EXISTS types_seeded BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS request_types (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     family_id  UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     name       TEXT NOT NULL,
-    icon       TEXT NOT NULL DEFAULT '🗂️',
+    icon       TEXT NOT NULL DEFAULT '',
     base       request_kind NOT NULL,
     position   INT NOT NULL DEFAULT 0,
     hidden     BOOLEAN NOT NULL DEFAULT FALSE,
@@ -311,7 +311,18 @@ UPDATE request_types t SET icon = v.new_icon
       ('activity', 'やりたいこと', '✨', '🎯')
   ) AS v(base, name, old_icon, new_icon)
  WHERE t.base::text = v.base AND t.name = v.name AND t.icon = v.old_icon;
-ALTER TABLE request_types ALTER COLUMN icon SET DEFAULT '🗂️';
+-- 初期の種類を「買う / 行く / する」に改名した (README D41)。上と同じく、前の初期の名前のままの種類だけを変える。
+-- 種類のアイコン (絵文字) は画面で使わなくなったので空にする。何度流しても同じ結果になる
+UPDATE request_types t SET name = v.new_name
+  FROM (VALUES
+      ('purchase', '欲しいもの', '買う'),
+      ('outing', '行きたいところ', '行く'),
+      ('activity', 'やりたいこと', 'する')
+  ) AS v(base, old_name, new_name)
+ WHERE t.base::text = v.base AND t.name = v.old_name
+   AND NOT EXISTS (SELECT 1 FROM request_types o WHERE o.family_id = t.family_id AND lower(o.name) = lower(v.new_name));
+UPDATE request_types SET icon = '' WHERE icon <> '';
+ALTER TABLE request_types ALTER COLUMN icon SET DEFAULT '';
 
 -- 初期ラベルを、グループの種類を問わない名前に変えた。名前と説明が以前の初期値のままのラベルだけを置き換える
 -- (同じグループに新しい名前のラベルがすでにあれば変えない。何度流しても同じ結果になる)

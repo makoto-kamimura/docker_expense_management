@@ -399,7 +399,7 @@ tr.current td { background: var(--accent-subtle); font-weight: 600; }
 .file-preview { height: 140px; background: var(--subtle); display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--border); }
 .file-preview img { max-width: 100%; max-height: 140px; object-fit: contain; }
 .file-preview object { width: 100%; height: 140px; border: 0; }
-.file-icon { font-size: 32px; }
+.file-icon { font-size: 20px; font-weight: 700; color: var(--muted); display: inline-flex; }
 .file-meta { padding: 8px; font-size: 12px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .file-meta a { font-weight: 600; word-break: break-all; }
 .upload { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }

@@ -6,7 +6,7 @@ import {
   reorderRequestTypesAction,
   updateRequestTypeAction,
 } from '@/lib/actions';
-import { KINDS, KIND_LABEL, KIND_TEXT, type RequestType } from '@/lib/types';
+import { KINDS, KIND_LABEL, type RequestType } from '@/lib/types';
 
 /** 稟議の種類の追加・名前とアイコンの変更・並び替え・非表示・削除 (管理者のみ) */
 export default function RequestTypeSettings({ types }: { types: RequestType[] }) {
@@ -48,10 +48,9 @@ export default function RequestTypeSettings({ types }: { types: RequestType[] })
         }}
         className="box-row actions"
       >
-        <input name="icon" placeholder="🗂️" aria-label="種類のアイコン (絵文字)" maxLength={8} style={{ width: 56, textAlign: 'center' }} />
-        <input name="name" placeholder="例: 備品の購入" aria-label="種類の名前" required maxLength={20} style={{ width: 180 }} />
+        <input name="name" placeholder="例: 直す" aria-label="種類の名前" required maxLength={20} style={{ width: 180 }} />
         <select name="base" aria-label="種類の型" defaultValue="purchase" style={{ width: 'auto' }}>
-          {KINDS.map((k) => <option key={k} value={k}>{KIND_TEXT[k].icon} {KIND_LABEL[k]}</option>)}
+          {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
         </select>
         <button type="submit" disabled={pending}>追加</button>
       </form>
@@ -69,9 +68,8 @@ function TypeRow({
   run: (fn: () => Promise<{ error?: string }>) => void;
 }) {
   const [name, setName] = useState(type.name);
-  const [icon, setIcon] = useState(type.icon);
-  const dirty = name !== type.name || icon !== type.icon;
-  const save = (hidden: boolean) => run(() => updateRequestTypeAction(type.id, { name, icon, hidden }));
+  const dirty = name !== type.name;
+  const save = (hidden: boolean) => run(() => updateRequestTypeAction(type.id, { name, hidden }));
 
   return (
     <form
@@ -82,7 +80,6 @@ function TypeRow({
         save(type.hidden);
       }}
     >
-      <input value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="種類のアイコン (絵文字)" maxLength={8} style={{ width: 56, textAlign: 'center' }} />
       <input value={name} onChange={(e) => setName(e.target.value)} aria-label="種類の名前" required maxLength={20} style={{ width: 180 }} />
       <span className="muted small" style={{ minWidth: 120 }}>
         {KIND_LABEL[type.base]} · {type.request_count}件{type.hidden && ' · 非表示'}

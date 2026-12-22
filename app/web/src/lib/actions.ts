@@ -472,7 +472,6 @@ export async function createRequestTypeAction(formData: FormData): Promise<Resul
       method: 'POST',
       body: JSON.stringify({
         name: String(formData.get('name') ?? ''),
-        icon: String(formData.get('icon') ?? '').trim(),
         base: String(formData.get('base') ?? ''),
       }),
     }),
@@ -483,7 +482,7 @@ export async function createRequestTypeAction(formData: FormData): Promise<Resul
 
 export async function updateRequestTypeAction(
   typeId: string,
-  input: { name: string; icon: string; hidden: boolean },
+  input: { name: string; hidden: boolean },
 ): Promise<Result> {
   const r = await attempt(() => apiFetch(`/request-types/${typeId}`, { method: 'PUT', body: JSON.stringify(input) }));
   revalidatePath('/', 'layout');

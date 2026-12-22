@@ -29,7 +29,7 @@ function Landing() {
         <div className="step-card">
           <div className="n"><Octicon name="pencil" /></div>
           <h3>1. 稟議を作る</h3>
-          <p className="muted">買いたいもの・行きたいところを、金額・理由・URLと一緒にグループに伝えます。</p>
+          <p className="muted">買う・行く・することを、金額・理由・URLと一緒にグループに伝えます。</p>
         </div>
         <div className="step-card">
           <div className="n"><Octicon name="eye" /></div>

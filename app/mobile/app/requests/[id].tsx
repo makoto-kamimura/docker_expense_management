@@ -122,7 +122,7 @@ export default function RequestDetailScreen() {
     >
       <Text style={{ width: 24, height: 24, borderRadius: 12, overflow: 'hidden', textAlign: 'center', lineHeight: 24, fontWeight: '700', color: live === ph ? '#fff' : C.muted, backgroundColor: live === ph ? C.accent : C.borderMuted }}>{n}</Text>
       <Text style={{ fontSize: 17, fontWeight: '600', color: C.fg }}>{PHASE_HEAD[ph]}</Text>
-      {count != null && count > 0 && <Text style={s.muted}>💬 {count}</Text>}
+      {count != null && count > 0 && <Text style={s.muted}>コメント {count}</Text>}
       {live === ph && <Text style={{ color: C.accent, backgroundColor: C.accentSubtle, borderRadius: 999, paddingHorizontal: 8, fontSize: 12, overflow: 'hidden' }}>今の段</Text>}
       {ph === 'review' && <Text style={[s.link, { marginLeft: 'auto' }]} onPress={() => router.push(`/history/${r.id}`)}>変更履歴を見る</Text>}
     </View>
@@ -208,7 +208,7 @@ export default function RequestDetailScreen() {
 
   return (
     <ScrollView ref={scroll} style={s.screen} contentContainerStyle={{ padding: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ fontSize: 22, color: C.fg }}>{typeOf(types, r.type_id, r.kind).icon} {r.title}</Text>
+      <Text style={{ fontSize: 22, color: C.fg }}>{r.title}</Text>
       <Text style={s.muted}>種類: {typeOf(types, r.type_id, r.kind).name}</Text>
       <Text style={{ fontSize: 24, fontWeight: '700', color: C.fg, marginVertical: 4 }}>{price}</Text>
       <StatusBadge status={r.status} hint myTurn={d.my_turn} />
@@ -227,7 +227,7 @@ export default function RequestDetailScreen() {
       {/* やり取りのまとめ */}
       <View style={{ backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8, padding: 10, gap: 4 }}>
         <Text style={{ color: C.fg }}>
-          💬 コメント <Text style={{ fontWeight: '700' }}>{comments.length}</Text>
+          コメント <Text style={{ fontWeight: '700' }}>{comments.length}</Text>
           {talkers.length > 0 && <Text style={s.muted}>　{talkers.join('、')}</Text>}
         </Text>
         {last && <Text style={s.muted}>最後のやり取り {timeAgo(last.created_at)}{last.user ? `（${last.user.name}）` : ''}</Text>}
@@ -453,11 +453,11 @@ export default function RequestDetailScreen() {
         right={me.can_request ? <Text style={s.link} onPress={() => router.push(`/requests/new?parent=${r.id}`)}>⑂ この稟議から分岐</Text> : undefined}
       >
         {d.children.length === 0 ? (
-          <Text style={s.muted}>「その後でやりたいこと」などを、この稟議に紐づけて作れます。</Text>
+          <Text style={s.muted}>「その後ですること」などを、この稟議に紐づけて作れます。</Text>
         ) : (
           d.children.map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/requests/${c.id}`)} style={{ paddingVertical: 6 }}>
-              <Text style={[s.link, { fontWeight: '600' }]}>{typeOf(types, c.type_id, c.kind).icon} {c.title}</Text>
+              <Text style={[s.link, { fontWeight: '600' }]}>{c.title}</Text>
               <Text style={s.muted}>#{c.id.slice(0, 7)} · {c.requester_name} · {statusLabel(c.status)}</Text>
             </Pressable>
           ))

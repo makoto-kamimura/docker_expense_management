@@ -51,16 +51,17 @@ export interface UserRef {
 export interface RequestType {
   id: string;
   name: string;
+  /** 以前のアイコン (絵文字)。画面では使わない */
   icon: string;
   base: RequestKind;
   hidden: boolean;
   request_count: number;
 }
 
-/** 種類を ID で引く。見つからなければ型の名前とアイコンで代わりにする */
-export function typeOf(types: RequestType[], id: string | null, kind: RequestKind): { name: string; icon: string } {
+/** 種類を ID で引く。見つからなければ型の名前で代わりにする */
+export function typeOf(types: RequestType[], id: string | null, kind: RequestKind): { name: string } {
   const t = types.find((x) => x.id === id);
-  return t ? { name: t.name, icon: t.icon } : { name: KIND_LABEL[kind], icon: KIND_TEXT[kind].icon };
+  return { name: t ? t.name : KIND_LABEL[kind] };
 }
 
 export interface PurchaseRequest {
@@ -315,13 +316,12 @@ export const CATEGORY_LABEL: Record<RequestCategory, string> = {
 
 /** 型の名前 */
 export const KIND_LABEL: Record<RequestKind, string> = {
-  purchase: '欲しいもの型',
-  outing: '行きたいところ型',
-  activity: 'やりたいこと型',
+  purchase: '買う型',
+  outing: '行く型',
+  activity: 'する型',
 };
 
 export interface KindText {
-  icon: string;
   what: string;
   titleExample: string;
   price: string;
@@ -372,8 +372,7 @@ export interface KindText {
  */
 export const KIND_TEXT: Record<RequestKind, KindText> = {
   purchase: {
-    icon: '🎁',
-    what: '欲しいもの',
+    what: '買う',
     titleExample: '例: グループ旅行用の新しいカメラ',
     price: '金額',
     priceShort: '金額',
@@ -396,16 +395,16 @@ export const KIND_TEXT: Record<RequestKind, KindText> = {
     altExample: '例: 商品A',
     noAlternatives: '他の商品とは比較していません',
     compare: '商品と比較',
-    eyebrow: '欲しいものの稟議',
+    eyebrow: '「買う」の稟議',
     thing: 'この購入',
     mergeSub: '承認を確定して、購入を許可します。',
-    mergedSub: '稟議が成立しました。購入して、購入済みにしましょう。',
+    mergedSub: '稟議が成立しました。買ったら「完了にする」で記録しましょう。',
     actVerb: '購入する',
     waitingDone: '購入',
-    done: '購入済み',
+    done: '買った',
     doneSub: '購入が完了しました。',
-    doneEvent: '購入済みにしました',
-    markDone: '購入済みにする',
+    doneEvent: '買ったことを記録しました',
+    markDone: '完了にする',
     record: '購入情報',
     actualPrice: '購入金額',
     doneDate: '購入日',
@@ -415,8 +414,7 @@ export const KIND_TEXT: Record<RequestKind, KindText> = {
     evidenceHint: '見積書・レビュー・スクリーンショット',
   },
   outing: {
-    icon: '🗺️',
-    what: '行きたいところ',
+    what: '行く',
     titleExample: '例: 週末に水族館へ行きたい',
     price: '予算 (交通費・入場料など)',
     priceShort: '予算',
@@ -439,16 +437,16 @@ export const KIND_TEXT: Record<RequestKind, KindText> = {
     altExample: '例: 動物園',
     noAlternatives: '他の候補とは比べていません',
     compare: '行き先と候補',
-    eyebrow: '行きたいところの稟議',
+    eyebrow: '「行く」の稟議',
     thing: 'このお出かけ',
     mergeSub: '承認を確定して、お出かけを決定します。',
-    mergedSub: '稟議が成立しました。出かけたら「行ってきた」にしましょう。',
+    mergedSub: '稟議が成立しました。行ったら「完了にする」で記録しましょう。',
     actVerb: '行く',
     waitingDone: '報告',
-    done: '行ってきた',
+    done: '行った',
     doneSub: 'お出かけが完了しました。',
-    doneEvent: '「行ってきた」にしました',
-    markDone: '行ってきたにする',
+    doneEvent: '行ったことを記録しました',
+    markDone: '完了にする',
     record: 'お出かけの記録',
     actualPrice: '実際にかかった費用',
     doneDate: '行った日',
@@ -458,8 +456,7 @@ export const KIND_TEXT: Record<RequestKind, KindText> = {
     evidenceHint: 'パンフレット・スクリーンショットなど',
   },
   activity: {
-    icon: '🎯',
-    what: 'やりたいこと',
+    what: 'する',
     titleExample: '例: ピアノを習いたい',
     price: '費用の見込み',
     priceShort: '費用',
@@ -482,19 +479,19 @@ export const KIND_TEXT: Record<RequestKind, KindText> = {
     altExample: '例: オンラインレッスン',
     noAlternatives: '他の案とは比べていません',
     compare: '内容と他の案',
-    eyebrow: 'やりたいことの稟議',
-    thing: 'このやりたいこと',
+    eyebrow: '「する」の稟議',
+    thing: 'この取り組み',
     mergeSub: '承認を確定して、やることを決定します。',
-    mergedSub: '稟議が成立しました。やったら「やった」にしましょう。',
+    mergedSub: '稟議が成立しました。したら「完了にする」で記録しましょう。',
     actVerb: 'やる',
     waitingDone: '報告',
-    done: 'やった',
-    doneSub: 'やりたいことが実現しました。',
-    doneEvent: '「やった」にしました',
-    markDone: 'やったにする',
-    record: 'やったことの記録',
+    done: 'した',
+    doneSub: '取り組みが完了しました。',
+    doneEvent: 'したことを記録しました',
+    markDone: '完了にする',
+    record: 'したことの記録',
     actualPrice: '実際にかかった費用',
-    doneDate: 'やった日',
+    doneDate: 'した日',
     orderNo: '申込番号',
     finalUrl: '参考URL',
     receipt: 'レシート・記録',

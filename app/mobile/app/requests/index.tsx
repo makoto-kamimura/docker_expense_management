@@ -9,7 +9,7 @@ import { FlowGuide } from '@/components/FlowGuide';
 import { FlowFilter } from '@/components/FlowDiagram';
 import { BranchGraph } from '@/components/BranchGraph';
 import type { GraphBranch } from '@/graph';
-import { parseStatusFilter, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey } from '@/types';
+import { parseStatusFilter, statusLabel, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type StatusFilterKey } from '@/types';
 import { useTheme } from '@/theme';
 
 /** トップ: 申請一覧 + フィルター (README.md 8.6節) */
@@ -23,7 +23,6 @@ export default function RequestsScreen() {
   useEffect(() => {
     if (params.filter !== undefined) setStatus(parseStatusFilter(params.filter));
   }, [params.filter]);
-  const [types, setTypes] = useState<RequestType[]>([]);
   // 紐づいた稟議の折りたたみを開いている行
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) =>
@@ -44,16 +43,14 @@ export default function RequestsScreen() {
     try {
       setRefreshing(true);
       const q = `turn=all${status ? `&filter=${status}` : ''}`;
-      const [data, count, self, typeList, gr] = await Promise.all([
+      const [data, count, self, gr] = await Promise.all([
         apiFetch<RequestListItem[]>(`/requests?${q}`),
         apiFetch<RequestCounts>(`/requests/counts?${q}`),
         apiFetch<Me>('/me'),
-        apiFetch<RequestType[]>('/request-types'),
         apiFetch<GraphBranch[]>('/requests/graph'),
       ]);
       setItems(data);
       setGraph(gr);
-      setTypes(typeList);
       setCounts(count);
       setMe(self);
     } catch (e) {
@@ -166,7 +163,7 @@ export default function RequestsScreen() {
                 </Text>
               </View>
               <Snippet item={item} />
-              <Linked item={item} types={types} open={open.has(item.id)} onToggle={() => toggle(item.id)} />
+              <Linked item={item} open={open.has(item.id)} onToggle={() => toggle(item.id)} />
             </View>
           </Pressable>
         )}
@@ -183,7 +180,7 @@ function Snippet({ item }: { item: RequestListItem }) {
   return (
     <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: C.fg }}>
       <Text style={{ color: C.muted, fontWeight: '600' }}>
-        {c ? `💬 ${item.comment_count} · ${c.user_name ?? 'メンバー'}  ` : '申請の内容  '}
+        {c ? `コメント ${item.comment_count} · ${c.user_name ?? 'メンバー'}  ` : '申請の内容  '}
       </Text>
       {text}
     </Text>
@@ -191,7 +188,7 @@ function Snippet({ item }: { item: RequestListItem }) {
 }
 
 /** 紐づいた稟議 (分岐元・分岐先) の折りたたみ。紐づいた稟議がない行には出さない */
-function Linked({ item, types, open, onToggle }: { item: RequestListItem; types: RequestType[]; open: boolean; onToggle: () => void }) {
+function Linked({ item, open, onToggle }: { item: RequestListItem; open: boolean; onToggle: () => void }) {
   const total = (item.parent ? 1 : 0) + item.children_count;
   if (total === 0) return null;
   const rest = item.children_count - item.children.length;
@@ -203,7 +200,7 @@ function Linked({ item, types, open, onToggle }: { item: RequestListItem; types:
     >
       <Text style={{ fontWeight: '600', color: C.fg, fontSize: 13 }}>
         <Text style={{ color: statusColor(x.status) }}>● </Text>
-        {typeOf(types, x.type_id, x.kind).icon} {x.title}
+        {x.title}
       </Text>
       <Text style={[s.muted, { fontSize: 12 }]}>
         {x.requester_name} · {statusLabel(x.status)} · {money(x.actual_price ?? x.price, x.currency)}

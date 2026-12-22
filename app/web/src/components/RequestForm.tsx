@@ -155,7 +155,7 @@ export default function RequestForm({
                   checked={typeId === x.id}
                   onChange={() => setTypeId(x.id)}
                 />
-                {x.icon} {x.name}
+                {x.name}
               </label>
             ))}
           </div>
@@ -163,7 +163,7 @@ export default function RequestForm({
       </div>
 
       <div className="box">
-        <div className="box-head"><h2>{type ? `${type.icon} ${type.name}` : t.what}</h2></div>
+        <div className="box-head"><h2>{type ? type.name : t.what}</h2></div>
         <div className="box-body">
           <div className="row">
             <label htmlFor="title">タイトル<span className="req">*</span></label>
