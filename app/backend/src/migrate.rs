@@ -274,6 +274,20 @@ CREATE TABLE IF NOT EXISTS request_labels (
     PRIMARY KEY (request_id, label_id)
 );
 CREATE INDEX IF NOT EXISTS idx_request_labels_label ON request_labels(label_id);
+-- 以前のカテゴリから作った分野のラベルは、稟議の種類 (買う / 行く / する) と重なるのでなくした (README D42)。
+-- 名前・色・説明 (空) が作ったときのままのラベルだけを消す (稟議からも外れる。変更履歴には名前で残る)。
+-- 管理者が名前・色・説明を変えたラベルは残す。何度流しても同じ結果になる
+DELETE FROM labels l
+ USING (VALUES
+      ('生活・日用品', '#0e8a16'),
+      ('機器・ガジェット', '#1d76db'),
+      ('趣味・娯楽', '#a2eeef'),
+      ('旅行・移動', '#fbca04'),
+      ('学び・教育', '#5319e7'),
+      ('レジャー', '#c2e0c6'),
+      ('飲食', '#d93f0b')
+  ) AS v(name, color)
+ WHERE l.name = v.name AND lower(l.color) = v.color AND l.description = '';
 
 -- 稟議の種類 (グループごと)。base は入力項目や完了の表現を決める型 (買う型 / 行く型 / する型)。
 -- 初期の種類は families.types_seeded で一度だけ入れる
@@ -673,9 +687,9 @@ pub async fn run(db: &PgPool) -> anyhow::Result<()> {
         chores::create_defaults(&mut conn, id).await?;
     }
 
-    // 初期ラベルをまだ入れていない家族に入れ、カテゴリをラベルに移す
+    // 初期ラベルをまだ入れていない家族に入れる
     let families: Vec<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM families WHERE NOT labels_seeded OR NOT category_labels_migrated")
+        sqlx::query_as("SELECT id FROM families WHERE NOT labels_seeded")
         .fetch_all(db)
         .await?;
     for (id,) in families {

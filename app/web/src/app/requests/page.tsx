@@ -3,10 +3,10 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { requireUser } from '@/lib/session';
-import { money, timeAgo } from '@/lib/format';
-import { STATUS_FILTERS, STATUS_GROUP, parseStatusFilter, statusLabel, type Label, type LinkedRequest, type RequestCounts, type RequestListItem, type StatusFilterKey } from '@/lib/types';
+import { timeAgo } from '@/lib/format';
+import { STATUS_FILTERS, parseStatusFilter, type Label, type RequestCounts, type RequestListItem, type StatusFilterKey } from '@/lib/types';
 import LabelChip from '@/components/LabelChip';
-import Octicon, { statusIcon } from '@/components/Octicon';
+import Octicon from '@/components/Octicon';
 import StatusBadge from '@/components/StatusBadge';
 import { NarrowDiagram, WideDiagram, type FlowNav } from '@/components/FlowDiagram';
 import BranchGraph from '@/components/BranchGraph';
@@ -150,7 +150,6 @@ function RequestRow({ r }: { r: RequestListItem }) {
             {' '}· {timeAgo(r.updated_at)}に更新
           </span>
         </div>
-        <LinkedRequests r={r} />
       </div>
       <RowSnippet r={r} />
     </div>
@@ -181,39 +180,3 @@ function oneLine(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
 }
 
-/** 紐づいた稟議 (分岐元・分岐先) の折りたたみ。紐づいた稟議がない行には出さない */
-function LinkedRequests({ r }: { r: RequestListItem }) {
-  const total = (r.parent ? 1 : 0) + r.children_count;
-  if (total === 0) return null;
-  const rest = r.children_count - r.children.length;
-  return (
-    <details className="req-links">
-      <summary><Octicon name="branch" size={12} /> 紐づいた稟議 {total}件</summary>
-      {r.parent && (
-        <>
-          <div className="req-links-head">分岐元</div>
-          <LinkedRow x={r.parent} />
-        </>
-      )}
-      {r.children.length > 0 && (
-        <>
-          <div className="req-links-head">分岐先</div>
-          {r.children.map((c) => <LinkedRow key={c.id} x={c} />)}
-          {rest > 0 && <div className="muted"><Link href={`/requests/${r.id}`}>ほか {rest}件は詳細画面で</Link></div>}
-        </>
-      )}
-    </details>
-  );
-}
-
-function LinkedRow({ x }: { x: LinkedRequest }) {
-  return (
-    <div className="req-link">
-      <span className={`icon-${STATUS_GROUP[x.status]}`} title={statusLabel(x.status)}>
-        <Octicon name={statusIcon(x.status)} size={12} />
-      </span>
-      <Link href={`/requests/${x.id}`}>{x.title}</Link>
-      <span className="muted">{x.requester_name} · {statusLabel(x.status)} · {money(x.actual_price ?? x.price, x.currency)}</span>
-    </div>
-  );
-}

@@ -9,7 +9,7 @@ import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
 import { LabelEditor } from '@/components/Labels';
 import { AssigneeEditor } from '@/components/Assignee';
 import { StatusMap } from '@/components/FlowDiagram';
-import { DECISION_LABEL, KIND_TEXT, actorOf, statusLabel, typeOf, type Me, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
+import { DECISION_LABEL, KIND_TEXT, actorOf, typeOf, type Me, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
 import { useTheme } from '@/theme';
 import Markdown from '@/components/Markdown';
 
@@ -212,11 +212,6 @@ export default function RequestDetailScreen() {
       <Text style={s.muted}>種類: {typeOf(types, r.type_id, r.kind).name}</Text>
       <Text style={{ fontSize: 24, fontWeight: '700', color: C.fg, marginVertical: 4 }}>{price}</Text>
       <StatusBadge status={r.status} hint myTurn={d.my_turn} />
-      {d.parent && (
-        <Text style={[s.link, { marginTop: 6 }]} onPress={() => router.push(`/requests/${d.parent!.id}`)}>
-          ⑂ 「{d.parent.title}」#{d.parent.id.slice(0, 7)} から分岐
-        </Text>
-      )}
       <Text style={[s.muted, { marginTop: 6, marginBottom: 12 }]}>
         #{r.id.slice(0, 7)} · 申請者: {d.requester.name} · レビュアー: {d.reviewers.map((x) => `${x.name}（${DECISION_LABEL[x.decision]}）`).join('、') || '—'}
         {d.assignee ? ` · 担当者: ${d.assignee.name}` : ''}
@@ -447,22 +442,6 @@ export default function RequestDetailScreen() {
         <AssigneeEditor detail={d} onSaved={(x) => show(x, me.id)} />
         <LabelEditor detail={d} onSaved={(x) => show(x, me.id)} />
       </View>
-
-      <Card
-        title="分岐"
-        right={me.can_request ? <Text style={s.link} onPress={() => router.push(`/requests/new?parent=${r.id}`)}>⑂ この稟議から分岐</Text> : undefined}
-      >
-        {d.children.length === 0 ? (
-          <Text style={s.muted}>「その後ですること」などを、この稟議に紐づけて作れます。</Text>
-        ) : (
-          d.children.map((c) => (
-            <Pressable key={c.id} onPress={() => router.push(`/requests/${c.id}`)} style={{ paddingVertical: 6 }}>
-              <Text style={[s.link, { fontWeight: '600' }]}>{c.title}</Text>
-              <Text style={s.muted}>#{c.id.slice(0, 7)} · {c.requester_name} · {statusLabel(c.status)}</Text>
-            </Pressable>
-          ))
-        )}
-      </Card>
 
       {/* 内容をコピーして新しい下書きを作る (どの状態の稟議からでもできる) */}
       {me.can_request && (

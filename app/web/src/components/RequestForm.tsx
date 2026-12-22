@@ -47,7 +47,6 @@ export default function RequestForm({
   selfId,
   currency,
   canSubmit = true,
-  parentId,
 }: {
   action: (fd: FormData) => Promise<{ error?: string }>;
   defaults?: RequestDraft;
@@ -61,8 +60,6 @@ export default function RequestForm({
   currency: string;
   /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
   canSubmit?: boolean;
-  /** 分岐元の稟議 (新規作成時のみ) */
-  parentId?: string;
 }) {
   const [alternatives, setAlternatives] = useState<AlternativeDraft[]>(defaults?.alternatives ?? []);
   const [reviewers, setReviewers] = useState<string[]>(defaults?.reviewer_ids ?? []);
@@ -139,7 +136,6 @@ export default function RequestForm({
       }}
     >
       {error && <div className="error" role="alert">{error}</div>}
-      {parentId && <input type="hidden" name="parent_id" value={parentId} />}
       <input type="hidden" name="kind" value={kind} />
 
       <div className="box">

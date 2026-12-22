@@ -160,7 +160,6 @@ function requestPayload(formData: FormData) {
   return {
     type_id: opt('type_id'),
     kind: text('kind') || 'purchase',
-    parent_id: opt('parent_id'),
     title: text('title'),
     reason: text('reason'),
     price: Number(formData.get('price') ?? 0),

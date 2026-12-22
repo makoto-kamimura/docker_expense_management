@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { apiFetch, clearToken } from '@/api';
-import { money, timeAgo } from '@/format';
-import { Button, C, s, StatusBadge, statusColor } from '@/components/ui';
+import { timeAgo } from '@/format';
+import { Button, C, s, StatusBadge } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
 import { FlowGuide } from '@/components/FlowGuide';
 import { FlowFilter } from '@/components/FlowDiagram';
 import { BranchGraph } from '@/components/BranchGraph';
 import type { GraphBranch } from '@/graph';
-import { parseStatusFilter, statusLabel, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type StatusFilterKey } from '@/types';
+import { parseStatusFilter, type Me, type RequestCounts, type RequestListItem, type StatusFilterKey } from '@/types';
 import { useTheme } from '@/theme';
 
 /** トップ: 申請一覧 + フィルター (README.md 8.6節) */
@@ -23,15 +23,6 @@ export default function RequestsScreen() {
   useEffect(() => {
     if (params.filter !== undefined) setStatus(parseStatusFilter(params.filter));
   }, [params.filter]);
-  // 紐づいた稟議の折りたたみを開いている行
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   const [me, setMe] = useState<Me | null>(null);
   // 件数 (図の箱 (状態) には番を、番の絞り込みには状態を反映する。種類はどちらにも)
   const [counts, setCounts] = useState<RequestCounts | null>(null);
@@ -163,7 +154,6 @@ export default function RequestsScreen() {
                 </Text>
               </View>
               <Snippet item={item} />
-              <Linked item={item} open={open.has(item.id)} onToggle={() => toggle(item.id)} />
             </View>
           </Pressable>
         )}
@@ -184,52 +174,6 @@ function Snippet({ item }: { item: RequestListItem }) {
       </Text>
       {text}
     </Text>
-  );
-}
-
-/** 紐づいた稟議 (分岐元・分岐先) の折りたたみ。紐づいた稟議がない行には出さない */
-function Linked({ item, open, onToggle }: { item: RequestListItem; open: boolean; onToggle: () => void }) {
-  const total = (item.parent ? 1 : 0) + item.children_count;
-  if (total === 0) return null;
-  const rest = item.children_count - item.children.length;
-  const row = (x: LinkedRequest) => (
-    <Pressable
-      key={x.id}
-      onPress={() => router.push(`/requests/${x.id}`)}
-      style={{ borderLeftWidth: 2, borderLeftColor: C.border, paddingLeft: 8, paddingVertical: 4, marginLeft: 2 }}
-    >
-      <Text style={{ fontWeight: '600', color: C.fg, fontSize: 13 }}>
-        <Text style={{ color: statusColor(x.status) }}>● </Text>
-        {x.title}
-      </Text>
-      <Text style={[s.muted, { fontSize: 12 }]}>
-        {x.requester_name} · {statusLabel(x.status)} · {money(x.actual_price ?? x.price, x.currency)}
-      </Text>
-    </Pressable>
-  );
-  return (
-    <View style={{ marginTop: 6 }}>
-      <Pressable onPress={onToggle} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <Text style={[s.muted, { fontSize: 12 }]}>{open ? '▾' : '▸'} ⑂ 紐づいた稟議 {total}件</Text>
-      </Pressable>
-      {open && (
-        <View style={{ marginTop: 4, gap: 2 }}>
-          {item.parent && (
-            <>
-              <Text style={[s.muted, { fontSize: 12, fontWeight: '600' }]}>分岐元</Text>
-              {row(item.parent)}
-            </>
-          )}
-          {item.children.length > 0 && (
-            <>
-              <Text style={[s.muted, { fontSize: 12, fontWeight: '600', marginTop: 4 }]}>分岐先</Text>
-              {item.children.map(row)}
-              {rest > 0 && <Text style={[s.muted, { fontSize: 12 }]}>ほか {rest}件は詳細画面で</Text>}
-            </>
-          )}
-        </View>
-      )}
-    </View>
   );
 }
 

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { apiFetch, getRequestOr404 } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { checkpoints, currentPhase, dateRange, fmtDateTime, hostOf, money, phaseStarted, splitTimeline, timeAgo, type FlowPhase } from '@/lib/format';
-import { DECISION_LABEL, KIND_TEXT, STATUS_GROUP, actorOf, statusLabel, typeOf, type Label, type Member, type RequestRef, type RequestType, type ReviewerDecision } from '@/lib/types';
+import { DECISION_LABEL, KIND_TEXT, actorOf, typeOf, type Label, type Member, type RequestType, type ReviewerDecision } from '@/lib/types';
 import LabelChip from '@/components/LabelChip';
 import LabelPicker from '@/components/LabelPicker';
 import Avatar from '@/components/Avatar';
@@ -11,7 +11,7 @@ import AttachmentUpload from '@/components/AttachmentUpload';
 import Timeline from '@/components/Timeline';
 import CommentForm from '@/components/CommentForm';
 import StatusPanel from '@/components/StatusPanel';
-import Octicon, { statusIcon, type IconName } from '@/components/Octicon';
+import Octicon, { type IconName } from '@/components/Octicon';
 import RequestHeader from '@/components/RequestHeader';
 import RequestTabs from '@/components/RequestTabs';
 import LinkCard, { Thumb } from '@/components/LinkCard';
@@ -46,22 +46,6 @@ function PhaseHead({ phase, n, live, comments }: { phase: FlowPhase; n: number; 
       )}
       {live && <span className="label">今の段</span>}
     </h2>
-  );
-}
-
-/** 分岐元・分岐先の 1 行 */
-function RefRow({ r, types }: { r: RequestRef; types: RequestType[] }) {
-  return (
-    <div className="person" style={{ alignItems: 'flex-start', fontWeight: 400 }}>
-      <span className={`icon-${STATUS_GROUP[r.status]}`} title={statusLabel(r.status)} style={{ marginTop: 1 }}>
-        <Octicon name={statusIcon(r.status)} size={14} />
-      </span>
-      <span>
-        <Link href={`/requests/${r.id}`} style={{ fontWeight: 600 }}>{r.title}</Link>
-        <br />
-        <span className="muted">#{r.id.slice(0, 7)} · {r.requester_name} · {statusLabel(r.status)}</span>
-      </span>
-    </div>
   );
 }
 
@@ -329,28 +313,6 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
               <div className="muted">{fmtDateTime(r.merged_at)}</div>
             </div>
           )}
-          <div className="side-section">
-            <h3><span><Octicon name="branch" size={12} /> 分岐</span></h3>
-            {d.parent && (
-              <>
-                <div className="muted" style={{ marginBottom: 2 }}>分岐元</div>
-                <RefRow r={d.parent} types={types} />
-              </>
-            )}
-            {d.children.length > 0 && (
-              <>
-                <div className="muted" style={{ margin: '8px 0 2px' }}>この稟議から分岐 ({d.children.length})</div>
-                {d.children.map((c) => <RefRow key={c.id} r={c} types={types} />)}
-              </>
-            )}
-            {!d.parent && d.children.length === 0 && <p className="muted">分岐はありません</p>}
-            {user.can_request && (
-              <Link className="btn btn-sm" href={`/requests/new?parent=${r.id}`} style={{ marginTop: 8 }}>
-                <Octicon name="branch" /> この稟議から分岐
-              </Link>
-            )}
-            <p className="muted" style={{ marginTop: 6 }}>「その後ですること」などを、この稟議に紐づけて作れます。</p>
-          </div>
           <div className="side-section">
             <h3>レビューのチェックポイント</h3>
             <ul className="checklist">

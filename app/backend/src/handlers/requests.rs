@@ -491,17 +491,17 @@ const GRAPH_FINISHED: i64 = 10;
 /// 進行中の稟議の上限 (グラフが長くなりすぎないように)
 const GRAPH_OPEN_LIMIT: i64 = 50;
 
-/// 分岐のグラフ (README 8.6 節)。進行中 (下書き・申請/確認・承認・マージ) の稟議すべてと、
+/// 分岐のグラフ (README 8.6 節)。紐づいた稟議 (D43) をやめたので、どの枝も幹から出す (parent_id は返さない)。進行中 (下書き・申請/確認・承認・マージ) の稟議すべてと、
 /// 最近終わった (完了・見送り) 稟議を、作った順に返す。他人の下書きは入れない
 pub async fn graph(State(state): State<AppState>, AuthUser(me): AuthUser) -> ApiResult<Json<Vec<GraphBranch>>> {
     let mut rows: Vec<GraphBranch> = sqlx::query_as(
-        "(SELECT id, title, status, parent_id, created_at, merged_at, purchased_at, closed_at
+        "(SELECT id, title, status, NULL::uuid AS parent_id, created_at, merged_at, purchased_at, closed_at
             FROM purchase_requests r
            WHERE r.family_id = $1 AND (r.status <> 'draft' OR r.requester_id = $2)
              AND r.status IN ('draft', 'submitted', 'approved', 'merged')
            ORDER BY r.created_at DESC LIMIT $3)
          UNION ALL
-         (SELECT id, title, status, parent_id, created_at, merged_at, purchased_at, closed_at
+         (SELECT id, title, status, NULL::uuid AS parent_id, created_at, merged_at, purchased_at, closed_at
             FROM purchase_requests r
            WHERE r.family_id = $1 AND r.status IN ('purchased', 'closed')
            ORDER BY COALESCE(r.purchased_at, r.closed_at, r.updated_at) DESC LIMIT $4)",
@@ -595,11 +595,10 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
     let (type_id, kind) = request_types::resolve(&state.db, me.family_id, input.type_id, input.kind, None).await?;
     input.kind = kind;
     validate_input(&input)?;
-    // 分岐元は同じ家族で見える稟議に限る (他の家族・他人の下書きは 404)
-    let parent = match input.parent_id {
-        Some(pid) => Some(load_request(state, me, pid).await?),
-        None => None,
-    };
+    // 紐づいた稟議 (分岐) は一旦やめた (README D43)。以前の分岐元・分岐先の記録は残す
+    if input.parent_id.is_some() {
+        return Err(ApiError::BadRequest("稟議の分岐は、今は使えません".into()));
+    }
     let (currency,): (String,) = sqlx::query_as("SELECT currency FROM families WHERE id = $1")
         .bind(me.family_id)
         .fetch_one(&state.db)
@@ -627,7 +626,7 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
     .bind(clean(&input.notes))
     .bind(input.kind)
     .bind(input.end_date)
-    .bind(parent.as_ref().map(|p| p.id))
+    .bind(None::<Uuid>)
     .bind(type_id)
     .bind(clean(&input.approval_tasks))
     .bind(assignee)
@@ -638,10 +637,7 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
         replace_labels(&mut tx, me.family_id, id, label_ids).await?;
     }
     replace_alternatives(&mut tx, id, &input.alternatives).await?;
-    let mut meta = match &parent {
-        Some(p) => json!({ "parent_id": p.id, "parent_title": p.title }),
-        None => json!({}),
-    };
+    let mut meta = json!({});
     with_via(&mut meta, via);
     log_activity(&mut *tx, id, me.id, "created", meta).await?;
     tx.commit().await?;
