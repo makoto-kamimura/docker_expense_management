@@ -31,7 +31,7 @@ export default function RootLayout() {
         <Stack.Screen name="requests/new" options={{ title: '＋ 新規' }} />
         <Stack.Screen name="requests/[id]" options={{ title: '稟議' }} />
         <Stack.Screen name="requests/edit/[id]" options={{ title: '稟議の編集' }} />
-        <Stack.Screen name="requests/purchase/[id]" options={{ title: '購入済みにする' }} />
+        <Stack.Screen name="requests/purchase/[id]" options={{ title: '完了にする' }} />
         <Stack.Screen name="history/[id]" options={{ title: '変更履歴' }} />
         <Stack.Screen name="summary/[id]" options={{ title: 'まとめ資料' }} />
         <Stack.Screen name="account" options={{ title: 'アカウント' }} />

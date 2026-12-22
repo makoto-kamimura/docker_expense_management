@@ -13,7 +13,7 @@ export function NotificationButton() {
   }, []));
   return (
     <Button
-      title={unread > 0 ? `🔔 ${unread > 99 ? '99+' : unread}` : '🔔'}
+      title={unread > 0 ? `通知 ${unread > 99 ? '99+' : unread}` : '通知'}
       variant={unread > 0 ? 'primary' : 'default'}
       size="sm"
       onPress={() => router.push('/notifications')}

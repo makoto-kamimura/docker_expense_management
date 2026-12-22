@@ -61,12 +61,12 @@ pub enum RequestCategory {
 #[sqlx(type_name = "request_kind", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum RequestKind {
-    /// 買いたいもの
+    /// 買う
     #[default]
     Purchase,
-    /// 行きたいところ
+    /// 行く
     Outing,
-    /// やりたいこと
+    /// する
     Activity,
 }
 

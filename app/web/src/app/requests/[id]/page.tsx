@@ -57,7 +57,7 @@ function RefRow({ r, types }: { r: RequestRef; types: RequestType[] }) {
         <Octicon name={statusIcon(r.status)} size={14} />
       </span>
       <span>
-        <Link href={`/requests/${r.id}`} style={{ fontWeight: 600 }}>{typeOf(types, r.type_id, r.kind).icon} {r.title}</Link>
+        <Link href={`/requests/${r.id}`} style={{ fontWeight: 600 }}>{r.title}</Link>
         <br />
         <span className="muted">#{r.id.slice(0, 7)} · {r.requester_name} · {statusLabel(r.status)}</span>
       </span>
@@ -308,7 +308,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
           </div>
           <div className="side-section">
             <h3>種類</h3>
-            <span className="label label-outing">{type.icon} {type.name}</span>
+            <span className="label label-outing">{type.name}</span>
           </div>
           <div className="side-section">
             <h3 className="side-head">
@@ -349,7 +349,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
                 <Octicon name="branch" /> この稟議から分岐
               </Link>
             )}
-            <p className="muted" style={{ marginTop: 6 }}>「その後でやりたいこと」などを、この稟議に紐づけて作れます。</p>
+            <p className="muted" style={{ marginTop: 6 }}>「その後ですること」などを、この稟議に紐づけて作れます。</p>
           </div>
           <div className="side-section">
             <h3>レビューのチェックポイント</h3>

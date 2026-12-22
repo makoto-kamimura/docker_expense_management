@@ -195,13 +195,13 @@ export default function RequestForm({
               accessibilityRole="radio"
               accessibilityState={{ checked: typeId === x.id }}
             >
-              <Text style={[s.chipText, typeId === x.id && s.chipTextOn]}>{x.icon} {x.name}</Text>
+              <Text style={[s.chipText, typeId === x.id && s.chipTextOn]}>{x.name}</Text>
             </Pressable>
           ))}
         </View>
       </Card>
 
-      <Card title={type ? `${type.icon} ${type.name}` : t.what}>
+      <Card title={type ? type.name : t.what}>
         <Text style={[s.label, { marginTop: 0 }]}>タイトル *</Text>
         <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder={t.titleExample} />
         <Text style={s.label}>{t.price} * ({currency === 'JPY' ? '円' : currency})</Text>

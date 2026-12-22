@@ -111,7 +111,7 @@ export default async function SettingsPage(props: { searchParams: Promise<{ sso?
         <div className="box" id="types">
           <div className="box-head">
             <h2>稟議の種類</h2>
-            <span className="muted small">型 (欲しいもの型 / 行きたいところ型 / やりたいこと型) で入力項目が決まります。稟議がある種類は非表示にできます</span>
+            <span className="muted small">型 (買う型 / 行く型 / する型) で入力項目が決まります。稟議がある種類は非表示にできます</span>
           </div>
           <RequestTypeSettings types={types} />
         </div>

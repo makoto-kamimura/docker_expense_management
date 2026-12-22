@@ -16,19 +16,19 @@ use crate::{
 const MAX_TYPES: i64 = 30;
 /// 種類の名前の最大文字数
 const MAX_NAME: usize = 20;
-/// アイコン (絵文字) の最大文字数。肌の色や結合文字を含む絵文字があるので少し余裕を持たせる
+/// アイコン (絵文字) の最大文字数。画面ではもう使わないが、以前のクライアントから送られても受け付ける
 const MAX_ICON: usize = 8;
 
-/// グループを作ったときに用意する種類 (名前, アイコン, 型)。型ごとに 1 つずつ。
-/// 以前の初期値 (🛍 購入 / 📍 外出・イベント / ✨ 提案) のままの種類は、起動時に migrate.rs で置き換える
+/// グループを作ったときに用意する種類 (名前, アイコン, 型)。型ごとに 1 つずつ。種類のアイコンは使わないので空にする。
+/// 以前の初期値の名前のままの種類は、起動時に migrate.rs で置き換える (README D20・D41)
 pub const DEFAULT_TYPES: &[(&str, &str, RequestKind)] = &[
-    ("欲しいもの", "🎁", RequestKind::Purchase),
-    ("行きたいところ", "🗺️", RequestKind::Outing),
-    ("やりたいこと", "🎯", RequestKind::Activity),
+    ("買う", "", RequestKind::Purchase),
+    ("行く", "", RequestKind::Outing),
+    ("する", "", RequestKind::Activity),
 ];
 
-/// アイコンを入れずに作った種類のアイコン
-const FALLBACK_ICON: &str = "🗂️";
+/// アイコンを入れずに作った種類のアイコン (使わないので空)
+const FALLBACK_ICON: &str = "";
 
 /// まだ初期の種類を入れていないグループに入れる。families.types_seeded で一度きりにするので、
 /// 管理者が種類を消しても、起動し直したときに復活しない。
