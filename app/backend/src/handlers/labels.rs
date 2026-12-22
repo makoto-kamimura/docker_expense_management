@@ -30,23 +30,10 @@ const DEFAULT_LABELS: &[(&str, &str, &str)] = &[
     ("定期", "#1a7f37", "毎月・毎年かかるもの"),
 ];
 
-/// 以前のカテゴリ (purchase_requests.category) から作るラベル (カテゴリ, 名前, 色)。
-/// 「その他」はラベルが付いていないのと同じ意味なので作らない。
-const CATEGORY_LABELS: &[(&str, &str, &str)] = &[
-    ("home", "生活・日用品", "#0e8a16"),
-    ("electronics", "機器・ガジェット", "#1d76db"),
-    ("hobby", "趣味・娯楽", "#a2eeef"),
-    ("travel", "旅行・移動", "#fbca04"),
-    ("education", "学び・教育", "#5319e7"),
-    ("leisure", "レジャー", "#c2e0c6"),
-    ("dining", "飲食", "#d93f0b"),
-];
-
 /// まだ初期ラベルを入れていない家族に入れる。families.labels_seeded で一度きりにするので、
 /// 管理者がラベルをすべて消しても、起動し直したときに復活しない。
 pub async fn create_defaults(conn: &mut PgConnection, family_id: Uuid) -> ApiResult<()> {
-    migrate_categories(conn, family_id).await?;
-    let seeded = sqlx::query("UPDATE families SET labels_seeded = TRUE WHERE id = $1 AND NOT labels_seeded")
+    let seeded = sqlx::query("UPDATE families SET labels_seeded = TRUE, category_labels_migrated = TRUE WHERE id = $1 AND NOT labels_seeded")
         .bind(family_id)
         .execute(&mut *conn)
         .await?;
@@ -62,53 +49,6 @@ pub async fn create_defaults(conn: &mut PgConnection, family_id: Uuid) -> ApiRes
         .bind(name)
         .bind(color)
         .bind(description)
-        .execute(&mut *conn)
-        .await?;
-    }
-    Ok(())
-}
-
-/// カテゴリをラベルに移す (家族ごとに一度だけ。families.category_labels_migrated)。
-/// カテゴリの名前のラベルを作り (同じ名前のラベルがあればそれを使う)、そのカテゴリの稟議に付ける。
-pub async fn migrate_categories(conn: &mut PgConnection, family_id: Uuid) -> ApiResult<()> {
-    let first = sqlx::query(
-        "UPDATE families SET category_labels_migrated = TRUE WHERE id = $1 AND NOT category_labels_migrated",
-    )
-    .bind(family_id)
-    .execute(&mut *conn)
-    .await?;
-    if first.rows_affected() == 0 {
-        return Ok(());
-    }
-    for (category, name, color) in CATEGORY_LABELS {
-        let existing: Option<(Uuid,)> =
-            sqlx::query_as("SELECT id FROM labels WHERE family_id = $1 AND lower(name) = lower($2)")
-                .bind(family_id)
-                .bind(name)
-                .fetch_optional(&mut *conn)
-                .await?;
-        let label_id = match existing {
-            Some((id,)) => id,
-            None => {
-                let (id,): (Uuid,) = sqlx::query_as(
-                    "INSERT INTO labels (family_id, name, color, description) VALUES ($1, $2, $3, '') RETURNING id",
-                )
-                .bind(family_id)
-                .bind(name)
-                .bind(color)
-                .fetch_one(&mut *conn)
-                .await?;
-                id
-            }
-        };
-        sqlx::query(
-            "INSERT INTO request_labels (request_id, label_id)
-             SELECT id, $3 FROM purchase_requests WHERE family_id = $1 AND category = $2::request_category
-             ON CONFLICT DO NOTHING",
-        )
-        .bind(family_id)
-        .bind(category)
-        .bind(label_id)
         .execute(&mut *conn)
         .await?;
     }

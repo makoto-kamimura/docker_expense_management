@@ -669,7 +669,7 @@ pub struct RequestInput {
     /// 型。type_id を指定したときは、その種類の型で上書きする
     #[serde(default)]
     pub kind: RequestKind,
-    /// 分岐元 (作成時のみ有効。更新では無視する)
+    /// 分岐元。紐づいた稟議は一旦やめたので、作成で指定すると 400 (README D43)。更新では無視する
     #[serde(default)]
     pub parent_id: Option<Uuid>,
     pub title: String,

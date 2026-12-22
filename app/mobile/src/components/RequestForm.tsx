@@ -50,7 +50,6 @@ export default function RequestForm({
   initialKind = 'purchase',
   initialTypeId,
   copy,
-  parentId,
   members,
   selfId,
   currency,
@@ -64,8 +63,6 @@ export default function RequestForm({
   initialTypeId?: string;
   /** true なら initial は複製元 (保存すると新しい稟議になる。非表示の種類は選べない) */
   copy?: boolean;
-  /** 分岐元の稟議 (新規作成時のみ) */
-  parentId?: string;
   members: Member[];
   selfId: string;
   currency: string;
@@ -153,7 +150,7 @@ export default function RequestForm({
         {
           type_id: typeId,
           kind,
-          parent_id: parentId ?? null,
+          parent_id: null,
           title: title.trim(),
           reason: reason.trim(),
           price: Number(price) || 0,
