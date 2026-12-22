@@ -740,7 +740,8 @@ export type NotificationKind =
   | 'rejected'
   | 'merged'
   | 'assigned'
-  | 'purchased';
+  | 'purchased'
+  | 'commented';
 
 /** 自分宛ての通知 (GET /notifications) */
 export interface NotificationItem {

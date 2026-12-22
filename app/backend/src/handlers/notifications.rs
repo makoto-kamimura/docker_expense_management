@@ -20,7 +20,7 @@ use crate::{
 /// 一覧に出す件数
 const LIST_LIMIT: i64 = 50;
 
-/// 通知する出来事。コメントは通知しない (開いている画面にはすぐに出る。README 9.3 節)
+/// 通知する出来事 (README 9.7 節)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notify {
     /// 申請 (→ レビュアー)
@@ -39,6 +39,8 @@ pub enum Notify {
     Assigned,
     /// 完了の報告 (購入済み・行ってきた・やった) (→ 申請者・レビュアー)
     Purchased,
+    /// コメント (→ 申請者・レビュアー・担当者)
+    Commented,
 }
 
 impl Notify {
@@ -52,6 +54,7 @@ impl Notify {
             Self::Merged => "merged",
             Self::Assigned => "assigned",
             Self::Purchased => "purchased",
+            Self::Commented => "commented",
         }
     }
 }
@@ -69,7 +72,7 @@ pub fn recipients(kind: Notify, parties: &Parties, actor_id: Uuid) -> Vec<Uuid> 
     let (to_requester, to_reviewers, to_assignee) = match kind {
         Notify::ReviewRequested | Notify::Revised => (false, true, false),
         Notify::Approved | Notify::Rejected => (true, false, false),
-        Notify::Reopened | Notify::Merged => (true, true, true),
+        Notify::Reopened | Notify::Merged | Notify::Commented => (true, true, true),
         Notify::Assigned => (false, false, true),
         Notify::Purchased => (true, true, false),
     };
@@ -104,6 +107,7 @@ pub fn message(kind: &str, actor: Option<&str>) -> String {
         "merged" => format!("{who} がマージしました"),
         "assigned" => format!("{who} があなたを担当者にしました"),
         "purchased" => format!("{who} が完了を報告しました"),
+        "commented" => format!("{who} がコメントしました"),
         _ => format!("{who} が稟議を更新しました"),
     }
 }
@@ -117,6 +121,34 @@ pub async fn notify(
     parties: &Parties<'_>,
 ) -> ApiResult<Vec<Uuid>> {
     notify_users(conn, request_id, actor_id, kind, &recipients(kind, parties, actor_id)).await
+}
+
+/// コメントを知らせる。その稟議のコメントの通知を未読のまま持っている人には、新しく作らずに、その通知を
+/// 今のコメントのものに書き換える (続けてコメントしても一覧に並ばず、Web Push も最初の 1 回だけになる)。
+/// 新しく作った通知の ID を返す
+pub async fn notify_comment(
+    conn: &mut PgConnection,
+    request_id: Uuid,
+    actor_id: Uuid,
+    parties: &Parties<'_>,
+) -> ApiResult<Vec<Uuid>> {
+    let to = recipients(Notify::Commented, parties, actor_id);
+    if to.is_empty() {
+        return Ok(Vec::new());
+    }
+    let refreshed: Vec<(Uuid,)> = sqlx::query_as(
+        "UPDATE notifications SET actor_id = $3, created_at = now()
+          WHERE user_id = ANY($1) AND request_id = $2 AND kind = $4 AND read_at IS NULL
+          RETURNING user_id",
+    )
+    .bind(&to)
+    .bind(request_id)
+    .bind(actor_id)
+    .bind(Notify::Commented.as_str())
+    .fetch_all(&mut *conn)
+    .await?;
+    let rest: Vec<Uuid> = to.into_iter().filter(|id| !refreshed.iter().any(|r| r.0 == *id)).collect();
+    notify_users(conn, request_id, actor_id, Notify::Commented, &rest).await
 }
 
 /// 宛先を指定して通知を作る。操作した本人には送らない
@@ -336,11 +368,25 @@ mod tests {
     }
 
     #[test]
+    fn comments_go_to_everyone_but_the_writer() {
+        let (requester, a, b, assignee) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let reviewers = [a, b];
+        let p = parties(requester, &reviewers, Some(assignee));
+        assert_eq!(recipients(Notify::Commented, &p, requester), sorted(vec![a, b, assignee]));
+        assert_eq!(recipients(Notify::Commented, &p, a), sorted(vec![requester, b, assignee]));
+        // 当事者でないメンバーが書いても、当事者に届く
+        assert_eq!(recipients(Notify::Commented, &p, Uuid::new_v4()), sorted(vec![requester, a, b, assignee]));
+        // 担当者が申請者なら 1 回だけ
+        assert_eq!(recipients(Notify::Commented, &parties(requester, &reviewers, Some(requester)), a), sorted(vec![requester, b]));
+    }
+
+    #[test]
     fn message_names_the_actor() {
         assert_eq!(message("revised", Some("パパ")), "パパ が内容を直しました");
         // 以前の通知も読める
         assert_eq!(message("changes_requested", Some("ママ")), "ママ から確認の依頼があります");
         assert_eq!(message("approved", None), "メンバー が承認しました");
         assert_eq!(message("assigned", Some("ママ")), "ママ があなたを担当者にしました");
+        assert_eq!(message("commented", Some("パパ")), "パパ がコメントしました");
     }
 }
