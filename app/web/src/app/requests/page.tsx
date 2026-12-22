@@ -55,7 +55,7 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
   const others = items.filter((r) => !r.my_turn);
   const groups =
     myTurn.length > 0 && others.length > 0
-      ? [{ title: 'あなたの番', items: myTurn }, { title: 'そのほか', items: others }]
+      ? [{ title: 'あなた待ち', items: myTurn }, { title: 'そのほか', items: others }]
       : [{ title: null, items }];
 
   return (
