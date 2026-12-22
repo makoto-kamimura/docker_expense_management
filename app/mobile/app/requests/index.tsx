@@ -7,6 +7,8 @@ import { Button, C, s, StatusBadge, statusColor } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
 import { FlowGuide } from '@/components/FlowGuide';
 import { FlowFilter } from '@/components/FlowDiagram';
+import { BranchGraph } from '@/components/BranchGraph';
+import type { GraphBranch } from '@/graph';
 import { parseStatusFilter, statusLabel, typeOf, type LinkedRequest, type Me, type RequestCounts, type RequestListItem, type RequestType, type StatusFilterKey } from '@/types';
 import { useTheme } from '@/theme';
 
@@ -34,6 +36,8 @@ export default function RequestsScreen() {
   const [me, setMe] = useState<Me | null>(null);
   // 件数 (図の箱 (状態) には番を、番の絞り込みには状態を反映する。種類はどちらにも)
   const [counts, setCounts] = useState<RequestCounts | null>(null);
+  // 分岐のグラフ (絞り込みによらずグループ全体)
+  const [graph, setGraph] = useState<GraphBranch[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [token, setTokenState] = useState<string | null>(null);
 
@@ -41,13 +45,15 @@ export default function RequestsScreen() {
     try {
       setRefreshing(true);
       const q = `turn=all${status ? `&filter=${status}` : ''}`;
-      const [data, count, self, typeList] = await Promise.all([
+      const [data, count, self, typeList, gr] = await Promise.all([
         apiFetch<RequestListItem[]>(`/requests?${q}`),
         apiFetch<RequestCounts>(`/requests/counts?${q}`),
         apiFetch<Me>('/me'),
         apiFetch<RequestType[]>('/request-types'),
+        apiFetch<GraphBranch[]>('/requests/graph'),
       ]);
       setItems(data);
+      setGraph(gr);
       setTypes(typeList);
       setCounts(count);
       setMe(self);
@@ -114,6 +120,10 @@ export default function RequestsScreen() {
         // 状態の絞り込み: 流れの図の箱を押して選ぶ (件数つき)。一覧と一緒にスクロールする
         ListHeaderComponent={
           <View style={{ backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8, paddingVertical: 10, marginBottom: 10 }}>
+            {/* 画面が狭いので、Web で左に置く分岐のグラフは、流れの図の上に置く */}
+            <View style={{ paddingHorizontal: 10, marginBottom: 6, borderBottomColor: C.borderMuted, borderBottomWidth: 1 }}>
+              <BranchGraph items={graph} />
+            </View>
             <Text style={{ fontSize: 12, fontWeight: '700', color: C.fg, marginLeft: 10, marginBottom: 4 }}>
               状態 <Text style={[s.ja, { fontWeight: '400' }]}>{status ? '選んだ箱をもう一度押すと外れます' : '箱を押すと、その状態で絞り込みます'}</Text>
             </Text>

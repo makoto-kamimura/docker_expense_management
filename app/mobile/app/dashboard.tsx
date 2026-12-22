@@ -7,6 +7,8 @@ import { C, Card, s } from '@/components/ui';
 import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
 import { type ChoresResp, type Dashboard, type RequestCounts } from '@/types';
 import { FlowFilter } from '@/components/FlowDiagram';
+import { BranchGraph } from '@/components/BranchGraph';
+import type { GraphBranch } from '@/graph';
 import { LabelChip } from '@/components/Labels';
 import { useTheme } from '@/theme';
 
@@ -16,9 +18,16 @@ export default function DashboardScreen() {
   const [chores, setChores] = useState<ChoresResp | null>(null);
   // 状態ごとの件数 (流れの図の箱に出す)
   const [counts, setCounts] = useState<RequestCounts | null>(null);
+  // 分岐のグラフ (流れの図の上に出す)
+  const [graph, setGraph] = useState<GraphBranch[]>([]);
   useFocusEffect(useCallback(() => {
-    Promise.all([apiFetch<Dashboard>('/dashboard'), apiFetch<ChoresResp>('/chores'), apiFetch<RequestCounts>('/requests/counts?turn=all')])
-      .then(([dash, ch, c]) => { setD(dash); setChores(ch); setCounts(c); })
+    Promise.all([
+      apiFetch<Dashboard>('/dashboard'),
+      apiFetch<ChoresResp>('/chores'),
+      apiFetch<RequestCounts>('/requests/counts?turn=all'),
+      apiFetch<GraphBranch[]>('/requests/graph'),
+    ])
+      .then(([dash, ch, c, gr]) => { setD(dash); setChores(ch); setCounts(c); setGraph(gr); })
       .catch((e) => Alert.alert('読み込めませんでした', (e as Error).message));
   }, []));
   if (!d || !chores) return <View style={s.center}><ActivityIndicator /></View>;
@@ -29,6 +38,8 @@ export default function DashboardScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: 12 }}>
       <Card title="稟議の流れ" ja="箱を押すと、その状態の稟議を見られます">
+        {/* 画面が狭いので、Web で左に置く分岐のグラフは、流れの図の上に置く */}
+        <BranchGraph items={graph} />
         <FlowFilter
           counts={counts?.status ?? null}
           picked={null}
