@@ -18,6 +18,7 @@ const KIND_ICON: Record<NotificationKind, IconName> = {
   merged: 'merge',
   assigned: 'person',
   purchased: 'check-circle',
+  commented: 'comment',
 };
 
 /** 自分宛ての通知。稟議を開くと、その稟議の通知は既読になる */

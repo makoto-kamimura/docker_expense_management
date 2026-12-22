@@ -1214,7 +1214,7 @@ pub async fn comment(
     detail_json(&state, &me, id).await
 }
 
-/// コメントする (画面の API と MCP の add_comment で共通)。`via` は comments.via に残す。コメントの ID を返す
+/// コメントする (画面の API と MCP の add_comment で共通)。当事者に通知する。`via` は comments.via に残す。コメントの ID を返す
 pub async fn post_comment(
     state: &AppState,
     me: &Member,
@@ -1232,8 +1232,16 @@ pub async fn post_comment(
         return Err(ApiError::BadRequest("コメントを入力してください".into()));
     }
     check_text_len(body, "コメント")?;
-    // コメントは通知しない。開いている画面には、変更の知らせ (live) ですぐに出る
-    let comment_id = add_comment(&mut *state.db.acquire().await?, id, me.id, body, via).await?;
+    let mut tx = state.db.begin().await?;
+    let comment_id = add_comment(&mut tx, id, me.id, body, via).await?;
+    // 下書きは申請者にしか見えないので、知らせない
+    let sent = if req.status == RequestStatus::Draft {
+        Vec::new()
+    } else {
+        notifications::notify_comment(&mut tx, id, me.id, &parties(&req, &reviewer_ids(&reviewers))).await?
+    };
+    tx.commit().await?;
+    push::deliver(state, sent);
     Ok(comment_id)
 }
 
