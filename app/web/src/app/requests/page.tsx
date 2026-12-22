@@ -10,6 +10,8 @@ import Octicon, { statusIcon } from '@/components/Octicon';
 import StatusBadge from '@/components/StatusBadge';
 import { Thumb } from '@/components/LinkCard';
 import { NarrowDiagram, WideDiagram, type FlowNav } from '@/components/FlowDiagram';
+import BranchGraph from '@/components/BranchGraph';
+import type { GraphBranch } from '@/lib/graph';
 
 export default async function RequestsPage(props: { searchParams: Promise<{ filter?: string; label?: string }> }) {
   const searchParams = await props.searchParams;
@@ -25,9 +27,11 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
   if (status) qs.set('filter', status);
   if (label) qs.set('label', label.id);
   // 図の箱の件数は、ラベルの絞り込みを反映する
-  const [items, counts] = await Promise.all([
+  // 分岐のグラフは、絞り込みによらずグループ全体を出す
+  const [items, counts, graph] = await Promise.all([
     apiFetch<RequestListItem[]>(`/requests?${qs}`),
     apiFetch<RequestCounts>(`/requests/counts?${qs}`),
+    apiFetch<GraphBranch[]>('/requests/graph'),
   ]);
   // 状態・ラベルを組み合わせたリンク (指定しないものは今のまま)
   const href = (to: { status?: StatusFilterKey | null; label?: string | null }) => {
@@ -87,8 +91,14 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
               )}
               <span className="muted small filter-count">{items.length} 件</span>
             </div>
-            <WideDiagram nav={nav} className="flow-filter-wide" />
-            <NarrowDiagram nav={nav} className="flow-filter-narrow" />
+            {/* 左に分岐のグラフ (今いくつ枝が伸びているか)、右に流れの図 */}
+            <div className="flow-board">
+              <BranchGraph items={graph} />
+              <div className="flow-board-diagram">
+                <WideDiagram nav={nav} className="flow-filter-wide" />
+                <NarrowDiagram nav={nav} className="flow-filter-narrow" />
+              </div>
+            </div>
           </div>
         </div>
         {label && (

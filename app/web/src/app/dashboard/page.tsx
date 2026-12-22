@@ -7,13 +7,16 @@ import LabelChip from '@/components/LabelChip';
 import ChoreBadges from '@/components/ChoreBadges';
 import ContributionGraph from '@/components/ContributionGraph';
 import { NarrowDiagram, WideDiagram, type FlowNav } from '@/components/FlowDiagram';
+import BranchGraph from '@/components/BranchGraph';
+import type { GraphBranch } from '@/lib/graph';
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [d, chores, counts] = await Promise.all([
+  const [d, chores, counts, graph] = await Promise.all([
     apiFetch<Dashboard>('/dashboard'),
     apiFetch<ChoresResp>('/chores'),
     apiFetch<RequestCounts>('/requests/counts?turn=all'),
+    apiFetch<GraphBranch[]>('/requests/graph'),
   ]);
   // 状態ごとの件数は、流れの図の箱に出す。箱を押すと、その状態の一覧を開く
   const nav: FlowNav = { href: {}, title: {}, counts: {} };
@@ -36,8 +39,14 @@ export default async function DashboardPage() {
           <h2>稟議の流れ</h2>
           <span className="muted small">箱を押すと、その状態の稟議を見られます</span>
         </div>
-        <WideDiagram nav={nav} className="flow-filter-wide" />
-        <NarrowDiagram nav={nav} className="flow-filter-narrow" />
+        {/* 左に分岐のグラフ (今いくつ枝が伸びているか)、右に流れの図 */}
+        <div className="flow-board">
+          <BranchGraph items={graph} />
+          <div className="flow-board-diagram">
+            <WideDiagram nav={nav} className="flow-filter-wide" />
+            <NarrowDiagram nav={nav} className="flow-filter-narrow" />
+          </div>
+        </div>
       </section>
 
       <div className="box">

@@ -740,6 +740,20 @@ pub struct RequestCounts {
     pub turn: TurnCounts,
 }
 
+/// 分岐のグラフ (GET /requests/graph) の 1 本の枝。稟議 1 件が 1 本で、グループの幹から出て、マージで幹に戻る
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct GraphBranch {
+    pub id: Uuid,
+    pub title: String,
+    pub status: RequestStatus,
+    /// 分岐元 (グラフに入っていれば、その枝から枝分かれさせる)
+    pub parent_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub merged_at: Option<DateTime<Utc>>,
+    pub purchased_at: Option<DateTime<Utc>>,
+    pub closed_at: Option<DateTime<Utc>>,
+}
+
 /// 状態ごとの件数 (流れの図の箱に出す)。all は状態で絞り込まない件数
 #[derive(Debug, Serialize)]
 pub struct StatusCounts {
