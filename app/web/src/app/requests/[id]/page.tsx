@@ -149,7 +149,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
                 <dt>{t.productUrl}</dt>
                 <dd>{r.product_url ? <a href={r.product_url} target="_blank" rel="noopener noreferrer">{hostOf(r.product_url)}</a> : '—'}</dd>
                 <dt>{t.hasEndDate ? '日程' : t.date}</dt><dd>{dateRange(r.planned_date, r.end_date)}</dd>
-                {r.notes && (<><dt>メモ</dt><dd className="pre">{r.notes}</dd></>)}
+                {r.notes && (<><dt>メモ</dt><dd><Markdown>{r.notes}</Markdown></dd></>)}
               </dl>
             </div>
           </section>

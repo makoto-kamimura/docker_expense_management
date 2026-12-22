@@ -110,6 +110,8 @@ export default function RequestForm({
   // 理由は Markdown で書ける。プレビューに切り替えて整った表示を確かめられる
   const [reasonPreview, setReasonPreview] = useState(false);
   const [notes, setNotes] = useState(r?.notes ?? '');
+  // メモも Markdown で書ける
+  const [notesPreview, setNotesPreview] = useState(false);
   // 承認したらしてほしいこと (理由と同じく Markdown)
   const [tasks, setTasks] = useState(r?.approval_tasks ?? '');
   const [tasksPreview, setTasksPreview] = useState(false);
@@ -343,9 +345,19 @@ export default function RequestForm({
         </Text>
       </Card>
 
-      <Card title="メモ" ja="任意">
-        <TextInput style={[s.input, s.multi]} multiline value={notes} onChangeText={setNotes} />
-        <Text style={[s.muted, { marginTop: 6 }]}>資料は保存後に添付できます。</Text>
+      <Card
+        title="メモ"
+        ja="任意"
+        right={<Text style={s.link} onPress={() => setNotesPreview((p) => !p)}>{notesPreview ? '書く' : 'プレビュー'}</Text>}
+      >
+        {notesPreview ? (
+          <View style={{ minHeight: 80 }}>
+            {notes.trim() ? <Markdown>{notes}</Markdown> : <Text style={s.muted}>プレビューする内容がありません。</Text>}
+          </View>
+        ) : (
+          <TextInput style={[s.input, s.multi]} multiline value={notes} onChangeText={setNotes} />
+        )}
+        <Text style={[s.muted, { marginTop: 6, fontSize: 12 }]}>資料は保存後に添付できます。Markdown が使えます。</Text>
       </Card>
 
       <View style={{ gap: 8 }}>

@@ -65,7 +65,12 @@ export default function SummaryScreen() {
           <Markdown>{r.approval_tasks}</Markdown>
         </View>
       )}
-      {r.notes && <Text style={[s.muted, { marginTop: 16 }]}>メモ: {r.notes}</Text>}
+      {r.notes && (
+        <View style={{ marginTop: 16 }}>
+          <Text style={[s.muted, { marginBottom: 4 }]}>メモ</Text>
+          <Markdown>{r.notes}</Markdown>
+        </View>
+      )}
     </View>,
     <View key="product">
       <H>{t.compare}</H>

@@ -71,9 +71,10 @@ export default function RequestForm({
   );
   const [typeId, setTypeId] = useState<string>(defaults?.type_id ?? types[0]?.id ?? '');
   const [labelIds, setLabelIds] = useState<string[]>(defaults?.label_ids ?? []);
-  // 理由と「承認したらしてほしいこと」は Markdown で書ける
+  // 理由・「承認したらしてほしいこと」・メモは Markdown で書ける
   const [reasonText, setReasonText] = useState(defaults?.reason ?? '');
   const [tasksText, setTasksText] = useState(defaults?.approval_tasks ?? '');
+  const [notesText, setNotesText] = useState(defaults?.notes ?? '');
   const type = types.find((x) => x.id === typeId) ?? types[0];
   // 入力項目や完了の表現は、種類の型で決まる
   const kind = type?.base ?? 'purchase';
@@ -319,13 +320,15 @@ export default function RequestForm({
         hint="レビュアーにお願いしたいことを書くと、承認するときに表示されます。承認されたあとで済んでいなければ、稟議を再オープンしてもう一度レビューしてもらえます。"
       />
 
-      <div className="box">
-        <div className="box-head"><h2>メモ <span className="ja">任意</span></h2></div>
-        <div className="box-body">
-          <textarea id="notes" name="notes" aria-label="メモ" defaultValue={defaults?.notes ?? ''} />
-          <p className="muted small" style={{ marginTop: 8 }}>資料 (見積書・スクリーンショット・PDF) は保存後に添付できます。</p>
-        </div>
-      </div>
+      <MarkdownField
+        name="notes"
+        label="メモ"
+        heading={<>メモ <span className="ja">任意</span></>}
+        rows={3}
+        value={notesText}
+        onChange={setNotesText}
+        hint="資料 (見積書・スクリーンショット・PDF) は保存後に添付できます。"
+      />
 
       <div className="actions" style={{ justifyContent: 'flex-end' }}>
         {canSubmit && reviewers.length === 0 && (
