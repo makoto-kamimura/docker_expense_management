@@ -4,7 +4,7 @@ import Octicon, { statusIcon } from './Octicon';
 
 /**
  * 状態のラベル (下書き = 灰 / 申請/確認 = 緑 / 承認 = 青 / マージ = 紫 / 完了 = 濃い紫 / 見送り = 赤)。hint で説明を添える。
- * myTurn なら「あなたの番」を添える。
+ * myTurn なら「あなた待ち」を添える。
  */
 export default function StatusBadge({
   status,
@@ -32,9 +32,9 @@ export default function StatusBadge({
 /** 次に動くのが自分であることの印 */
 export function TurnChip() {
   return (
-    <span className="turn-chip" title="次はあなたが対応する番です">
+    <span className="turn-chip" title="あなたの対応を待っています">
       <Octicon name="arrow" size={12} />
-      あなたの番
+      あなた待ち
     </span>
   );
 }

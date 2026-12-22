@@ -332,9 +332,9 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .req-item { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-start; }
 .req-item:first-child { border-top: 0; }
 .req-item:hover { background: var(--subtle); }
-/* 自分の番の行は、左の黄色の帯と薄い黄色の背景で目立たせる (「あなたの番」の印と同じ色) */
+/* 自分の番の行は、左の黄色の帯と薄い黄色の背景で目立たせる (「あなた待ち」の印と同じ色) */
 .req-item.req-my-turn { background: var(--attention-subtle); box-shadow: inset 3px 0 0 var(--attention-emphasis); }
-/* 一覧を「あなたの番」「そのほか」に分ける見出し */
+/* 一覧を「あなた待ち」「そのほか」に分ける見出し */
 .req-group-head { display: flex; align-items: center; gap: 6px; padding: 6px 16px; border-top: 1px solid var(--border); background: var(--subtle); color: var(--muted); font-size: 12px; font-weight: 600; }
 .req-item > svg { margin-top: 4px; }
 .req-main { flex: 1; min-width: 0; }

@@ -75,7 +75,7 @@ export default function RequestsScreen() {
   const others = items.filter((i) => !i.my_turn);
   const sections: { title: string | null; data: RequestListItem[] }[] =
     items.length === 0 ? [] : myTurn.length > 0 && others.length > 0
-      ? [{ title: 'あなたの番', data: myTurn }, { title: 'そのほか', data: others }]
+      ? [{ title: 'あなた待ち', data: myTurn }, { title: 'そのほか', data: others }]
       : [{ title: null, data: items }];
 
   return (
@@ -150,7 +150,7 @@ export default function RequestsScreen() {
             onPress={() => router.push(`/requests/${item.id}`)}
             style={{
               backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 6, padding: 12, marginBottom: 8, flexDirection: 'row', gap: 10,
-              // 自分の番の行は、左の黄色の線と薄い黄色の背景で目立たせる (「あなたの番」の印と同じ色)
+              // 自分の番の行は、左の黄色の線と薄い黄色の背景で目立たせる (「あなた待ち」の印と同じ色)
               ...(item.my_turn && { backgroundColor: C.attentionSubtle, borderLeftWidth: 4, borderLeftColor: C.attentionBorder }),
             }}
           >

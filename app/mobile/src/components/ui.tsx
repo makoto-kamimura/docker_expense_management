@@ -87,7 +87,7 @@ export function statusColor(status: RequestStatus): string {
   return group[STATUS_GROUP[status]];
 }
 
-/** 状態のラベル。myTurn なら「あなたの番」を添える */
+/** 状態のラベル。myTurn なら「あなた待ち」を添える */
 export function StatusBadge({ status, hint, myTurn }: {
   status: RequestStatus;
   hint?: boolean;
@@ -103,7 +103,7 @@ export function StatusBadge({ status, hint, myTurn }: {
 }
 
 /** 次に動くのが自分であることの印 */
-export function TurnChip({ label = '→ あなたの番' }: { label?: string }) {
+export function TurnChip({ label = '→ あなた待ち' }: { label?: string }) {
   return (
     <Text style={{ color: C.yellow, backgroundColor: C.attentionSubtle, borderColor: C.attentionBorderMuted, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, fontSize: 12, fontWeight: '700', overflow: 'hidden' }}>
       {label}
