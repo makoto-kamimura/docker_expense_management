@@ -7,13 +7,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Cache dependencies first (Cargo.lock pins exact versions for reproducible builds)
+# このクレートの成果物を cargo clean で消してから仮の main を消す (ファイルを直接消すと、cargo の版で置き場所が変わったときに
+# 仮の main のままのバイナリが残る。Rust 1.100 で起きた)
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs && \
     cargo build --release --locked && \
-    rm -rf src target/release/deps/expense_api*
+    cargo clean --release --locked -p expense_api && rm -rf src
 
 COPY src ./src
-RUN cargo build --release --locked
+# 仮の main (数百 KB) のまま進まないよう、できたバイナリの大きさを確かめる
+RUN cargo build --release --locked && \
+    test "$(stat -c %s target/release/expense_api)" -gt 2000000
 
 FROM debian:bookworm-slim
 WORKDIR /app
