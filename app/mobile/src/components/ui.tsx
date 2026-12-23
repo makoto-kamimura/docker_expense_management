@@ -172,14 +172,30 @@ export function Button({
   );
 }
 
-export function Card({ title, ja, right, children }: { title?: string; ja?: string; right?: React.ReactNode; children: React.ReactNode }) {
+export function Card({
+  title,
+  ja,
+  badge,
+  right,
+  children,
+}: {
+  title?: string;
+  ja?: string;
+  /** 見出しのすぐ横に置くもの (書き足すと良いことの印など) */
+  badge?: React.ReactNode;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <View style={s.card}>
       {title && (
         <View style={s.cardHead}>
-          <Text style={s.cardTitle}>
-            {title} {ja && <Text style={s.ja}>{ja}</Text>}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+            <Text style={s.cardTitle}>
+              {title} {ja && <Text style={s.ja}>{ja}</Text>}
+            </Text>
+            {badge}
+          </View>
           {right}
         </View>
       )}

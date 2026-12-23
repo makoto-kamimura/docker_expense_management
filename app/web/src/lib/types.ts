@@ -809,6 +809,16 @@ export interface PolishInput {
 }
 
 /** 「AI で整える」の案。保存はせず、画面で見比べて採用した項目だけを入力欄に入れる */
+/** 書き足すと良いことを出す欄。other はどの欄にも当てはまらないもの (入力画面の見出しに出す) */
+export type PolishHintField =
+  | 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'planned_date'
+  | 'reason' | 'alternatives' | 'approval_tasks' | 'notes' | 'other';
+
+export interface PolishHint {
+  field: PolishHintField;
+  text: string;
+}
+
 export interface Polished {
   title: string;
   reason: string;
@@ -819,8 +829,8 @@ export interface Polished {
   seller: string | null;
   price: number | null;
   product_url: string | null;
-  /** レビュアーが聞きそうなのに書かれていないこと */
-  missing: string[];
+  /** 書き足すと良いこと (レビュアーが聞きそうなのに書かれていないこと)。どの欄に足すかが付く */
+  missing: PolishHint[];
   /** 比較の全体 (今の比較の空欄を埋め、Web で調べた候補を足したもの) */
   alternatives: { name: string; price: number | null; url: string | null; notes: string }[];
   /** 参考にした Web のページ */
