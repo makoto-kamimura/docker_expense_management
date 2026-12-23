@@ -5,11 +5,12 @@ import {
   submitMissing,
   type Label,
   type Member,
+  type PolishQuota,
   type RequestType,
 } from '@/lib/types';
 import LabelChip from './LabelChip';
 import Markdown from './Markdown';
-import PolishPanel, { type PolishAdoption } from './PolishPanel';
+import { PolishButton, PolishReview, usePolish, type PolishAdoption } from './PolishPanel';
 
 export interface AlternativeDraft {
   name: string;
@@ -48,7 +49,7 @@ export default function RequestForm({
   selfId,
   currency,
   canSubmit = true,
-  polish = false,
+  polish = null,
 }: {
   action: (fd: FormData) => Promise<{ error?: string }>;
   defaults?: RequestDraft;
@@ -62,8 +63,8 @@ export default function RequestForm({
   currency: string;
   /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
   canSubmit?: boolean;
-  /** 「AI で整える」を出す (サーバーで使え、この人が使えるとき。README 8.9 節) */
-  polish?: boolean;
+  /** 「AI で整える」の今月の回数。null なら出さない (サーバーで使えないか、この人が使えない。README 8.9 節) */
+  polish?: PolishQuota | null;
 }) {
   const [alternatives, setAlternatives] = useState<AlternativeDraft[]>(defaults?.alternatives ?? []);
   const [reviewers, setReviewers] = useState<string[]>(defaults?.reviewer_ids ?? []);
@@ -117,29 +118,25 @@ export default function RequestForm({
         .map((a) => ({ name: a.name, price: a.price === '' ? null : Number(a.price), url: a.url || null, notes: a.notes || null })),
     };
   };
-  // AI の案から選んだ項目を入力欄に入れる (保存はしない)
-  const adoptPolish = (a: PolishAdoption) => {
-    if (a.title !== undefined) {
-      const input = formRef.current?.elements.namedItem('title');
-      if (input instanceof HTMLInputElement) input.value = a.title;
+  // AI の案から選んだ内容を入力欄に入れる (保存はしない)
+  const adoptPolish = ({ texts, alternatives: alts }: PolishAdoption) => {
+    // タイトル・商品などは入力欄に直接入れる (フォームの値で送る欄)
+    for (const name of ['title', 'product_name', 'seller', 'price', 'product_url'] as const) {
+      const v = texts[name];
+      const input = formRef.current?.elements.namedItem(name);
+      if (v !== undefined && input instanceof HTMLInputElement) input.value = v;
     }
-    if (a.reason !== undefined) setReasonText(a.reason);
-    if (a.notes !== undefined) setNotesText(a.notes);
-    if (a.approval_tasks !== undefined) setTasksText(a.approval_tasks);
-    if (a.alternatives.length > 0) {
-      setAlternatives((prev) =>
-        [
-          ...prev.filter((x) => x.name.trim() || x.price || x.url || x.notes),
-          ...a.alternatives.map((x) => ({
-            name: x.name,
-            price: x.price == null ? '' : String(x.price),
-            url: x.url ?? '',
-            notes: x.notes,
-          })),
-        ].slice(0, 20),
+    if (texts.reason !== undefined) setReasonText(texts.reason);
+    if (texts.notes !== undefined) setNotesText(texts.notes);
+    if (texts.approval_tasks !== undefined) setTasksText(texts.approval_tasks);
+    // 比較は AI の案の一覧 (今の比較の空欄を埋め、候補を足したもの) に置き換える
+    if (alts) {
+      setAlternatives(
+        alts.slice(0, 20).map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })),
       );
     }
   };
+  const polishState = usePolish(collectForPolish, polish);
 
   return (
     <form
@@ -385,11 +382,11 @@ export default function RequestForm({
       />
 
       {polish && (
-        <PolishPanel
-          collect={collectForPolish}
+        <PolishReview
+          polish={polishState}
           onAdopt={adoptPolish}
           currency={currency}
-          labels={{ reason: t.reason, alternatives: t.alternatives }}
+          labels={{ reason: t.reason, product: t.product, seller: t.seller, price: t.price, productUrl: t.productUrl, alternatives: t.alternatives }}
         />
       )}
 
@@ -397,6 +394,7 @@ export default function RequestForm({
         {canSubmit && reviewers.length === 0 && (
           <span className="muted small">レビューを依頼するには、レビュアーを1人以上選んでください</span>
         )}
+        {polish && <PolishButton polish={polishState} />}
         <button type="submit" value="save" disabled={pending}>{canSubmit ? 'コミット(下書き保存)' : 'コミット(変更を保存)'}</button>
         {canSubmit && (
           <button type="submit" value="submit" className="btn-primary" disabled={pending}>

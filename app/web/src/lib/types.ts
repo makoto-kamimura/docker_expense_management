@@ -814,9 +814,14 @@ export interface Polished {
   reason: string;
   notes: string;
   approval_tasks: string;
+  /** 商品名などの欄 (入っていればそのまま、空なら調べて埋めたもの。わからなければ null) */
+  product_name: string | null;
+  seller: string | null;
+  price: number | null;
+  product_url: string | null;
   /** レビュアーが聞きそうなのに書かれていないこと */
   missing: string[];
-  /** Web で調べた、比較に足すとよい候補 */
+  /** 比較の全体 (今の比較の空欄を埋め、Web で調べた候補を足したもの) */
   alternatives: { name: string; price: number | null; url: string | null; notes: string }[];
   /** 参考にした Web のページ */
   sources: { title: string; url: string }[];
@@ -824,7 +829,18 @@ export interface Polished {
   summary: string;
 }
 
+/** 「AI で整える」の今月の回数 (README 8.9 節)。月の区切りは日本時間の 1 日 0 時 */
+export interface PolishQuota {
+  plan: 'free' | 'paid';
+  limit: number;
+  /** 実行中を含み、失敗した回を除く */
+  used: number;
+  remaining: number;
+  resets_at: string;
+}
+
+/** 終わったジョブには、その時点の今月の回数 (quota) が付く */
 export type PolishJob =
   | { status: 'running' }
-  | { status: 'done'; result: Polished }
-  | { status: 'error'; error: string };
+  | { status: 'done'; result: Polished; quota?: PolishQuota }
+  | { status: 'error'; error: string; quota?: PolishQuota };

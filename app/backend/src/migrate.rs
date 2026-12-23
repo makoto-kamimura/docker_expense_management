@@ -467,6 +467,27 @@ CREATE INDEX IF NOT EXISTS idx_mcp_idempotency_keys_created ON mcp_idempotency_k
 ALTER TABLE comments      ADD COLUMN IF NOT EXISTS via TEXT;
 ALTER TABLE chore_commits ADD COLUMN IF NOT EXISTS via TEXT;
 
+-- 下書きの「AI で整える」(README 8.9 節・19.9 節)
+-- プラン (free / paid)。月の回数の上限が変わる。運用者が DB で変える (docs/runbooks/ai-plan.md)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_plan TEXT NOT NULL DEFAULT 'free'
+    CHECK (ai_plan IN ('free', 'paid'));
+-- 実行の記録 (ID はジョブの ID)。押したときに running で入れ、成功で done、失敗で failed にする。
+-- 月の回数は running と done を数える (失敗した回は数えない)。稟議の内容は残さない
+CREATE TABLE IF NOT EXISTS ai_polish_runs (
+    id            UUID PRIMARY KEY,
+    user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status        TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+    seconds       INT,
+    searches      INT,
+    input_tokens  INT,
+    output_tokens INT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_ai_polish_runs_user ON ai_polish_runs(user_id, created_at);
+-- 起動したときに残っている running は、前のプロセスで止まったもの。失敗にして回数から外す
+UPDATE ai_polish_runs SET status = 'failed', finished_at = now() WHERE status = 'running';
+
 CREATE OR REPLACE TRIGGER trg_families_updated_at BEFORE UPDATE ON families
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_users_updated_at BEFORE UPDATE ON users

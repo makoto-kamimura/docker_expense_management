@@ -838,18 +838,20 @@ a.label-chip:hover { text-decoration: none; filter: brightness(0.95); }
 .md-tabs button { height: 26px; padding: 0 10px; font-size: 12px; background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
 .md-tabs button.on { background: var(--bg); border-color: var(--border); color: var(--fg); font-weight: 600; }
 .md-preview { min-height: 140px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
-/* 「AI で整える」の案 (今の内容と並べる) */
-.polish { display: flex; flex-direction: column; gap: 16px; }
-.polish-item { display: flex; flex-direction: column; gap: 8px; }
-.polish-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-.polish-pick { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
-.polish-pick input { margin-top: 3px; }
-.polish-alt { font-weight: 400; }
+/* 「AI で整える」の案 (今の内容と並べ、クリックで選ぶ) */
+.polish-body { display: flex; flex-direction: column; gap: 16px; }
+.polish-item { display: flex; flex-direction: column; gap: 6px; }
+.polish-head { font-size: 12px; font-weight: 600; color: var(--muted); }
 .polish-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.polish-text { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow-wrap: anywhere; white-space: pre-line; }
-.polish-text .markdown { white-space: normal; }
-.polish-new { border-color: var(--accent-border); background: var(--accent-subtle); }
+.polish-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); cursor: pointer; opacity: .75; overflow-wrap: anywhere; }
+.polish-card:hover { opacity: 1; }
+.polish-card-on { opacity: 1; border-color: var(--accent-emphasis); box-shadow: 0 0 0 1px var(--accent-emphasis); }
+.polish-card-ai { background: var(--accent-subtle); }
+.polish-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
+.polish-card-head strong { color: var(--accent-emphasis); }
+.polish-card textarea, .polish-card input { width: 100%; font-size: 13px; }
 .polish-list { margin: 0; padding-left: 1.5em; }
+.polish-new-tag { display: inline-block; margin-right: 6px; padding: 0 6px; font-size: 11px; border-radius: 999px; border: 1px solid var(--accent-border); color: var(--accent-emphasis); }
 @media (max-width: 720px) { .polish-grid { grid-template-columns: 1fr; } }
 /* 承認したらしてほしいこと (承認ダイアログ・マージボックス) */
 .tasks-note { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }

@@ -13,7 +13,7 @@ import {
 import { LabelChip } from './Labels';
 import { Button, C, Card, s } from './ui';
 import Markdown from './Markdown';
-import PolishCard, { usePolishAllowed, type PolishAdoption } from './PolishCard';
+import { PolishButton, PolishReview, usePolish, type PolishAdoption } from './PolishCard';
 
 interface AltDraft {
   name: string;
@@ -137,7 +137,6 @@ export default function RequestForm({
     setAlts((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
   // 「AI で整える」(README 8.9 節)。下書き (新規・複製を含む) のときだけ出す
-  const polishAllowed = usePolishAllowed();
   const isDraft = !r || copy || r.status === 'draft';
   const nul = (v: string) => v.trim() || null;
   const collectForPolish = () => ({
@@ -157,21 +156,23 @@ export default function RequestForm({
       .filter((a) => a.name.trim())
       .map((a) => ({ name: a.name.trim(), price: a.price === '' ? null : Number(a.price), url: nul(a.url), notes: nul(a.notes) })),
   });
-  // AI の案から選んだ項目を入力欄に入れる (保存はしない)
-  const adoptPolish = (a: PolishAdoption) => {
-    if (a.title !== undefined) setTitle(a.title);
-    if (a.reason !== undefined) setReason(a.reason);
-    if (a.notes !== undefined) setNotes(a.notes);
-    if (a.approval_tasks !== undefined) setTasks(a.approval_tasks);
-    if (a.alternatives.length > 0) {
-      setAlts((prev) =>
-        [
-          ...prev.filter((x) => x.name.trim() || x.price || x.url || x.notes),
-          ...a.alternatives.map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })),
-        ].slice(0, 20),
-      );
+  // AI の案から選んだ内容を入力欄に入れる (保存はしない)
+  const adoptPolish = ({ texts, alternatives: chosen }: PolishAdoption) => {
+    if (texts.title !== undefined) setTitle(texts.title);
+    if (texts.product_name !== undefined) setProductName(texts.product_name);
+    if (texts.seller !== undefined) setSeller(texts.seller);
+    if (texts.price !== undefined) setPrice(texts.price);
+    if (texts.product_url !== undefined) setProductUrl(texts.product_url);
+    if (texts.reason !== undefined) setReason(texts.reason);
+    if (texts.notes !== undefined) setNotes(texts.notes);
+    if (texts.approval_tasks !== undefined) setTasks(texts.approval_tasks);
+    // 比較は AI の案の一覧 (今の比較の空欄を埋め、候補を足したもの) に置き換える
+    if (chosen) {
+      setAlts(chosen.slice(0, 20).map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })));
     }
   };
+  const polish = usePolish(collectForPolish);
+  const showPolish = polish.quota !== null && isDraft;
 
   const scroll = useRef<ScrollViewInstance>(null);
   // 申請に足りない項目 (ボタンは無効にせず、押したときと、ボタンの下に表示する)
@@ -398,12 +399,12 @@ export default function RequestForm({
         <Text style={[s.muted, { marginTop: 6, fontSize: 12 }]}>資料は保存後に添付できます。Markdown が使えます。</Text>
       </Card>
 
-      {polishAllowed && isDraft && (
-        <PolishCard
-          collect={collectForPolish}
+      {showPolish && (
+        <PolishReview
+          polish={polish}
           onAdopt={adoptPolish}
           currency={currency}
-          labels={{ reason: t.reason, alternatives: t.alternatives }}
+          labels={{ reason: t.reason, product: t.product, seller: t.seller, price: t.price, productUrl: t.productUrl, alternatives: t.alternatives }}
         />
       )}
 
@@ -414,6 +415,7 @@ export default function RequestForm({
             {missing.length > 0 && <Text style={s.muted}>レビューを依頼するには: {missing.join('、')} を入力してください</Text>}
           </>
         )}
+        {showPolish && <PolishButton polish={polish} />}
         <Button
           title={canSubmit ? 'コミット(下書き保存)' : 'コミット(変更を保存)'}
           variant={canSubmit ? undefined : 'primary'}

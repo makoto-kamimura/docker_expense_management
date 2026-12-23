@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import type { RequestDetail } from './types';
+import type { PolishQuota, RequestDetail } from './types';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:8080';
 
@@ -66,12 +66,15 @@ export async function getRequestOr404(id: string): Promise<RequestDetail> {
   }
 }
 
-/** 「AI で整える」をこの人に出すか (README 8.9 節)。API が古いなどで聞けなければ出さない */
-export async function polishAllowed(): Promise<boolean> {
+/**
+ * 「AI で整える」をこの人に出すなら、今月の回数を返す (README 8.9 節)。
+ * 使えない人・API が古いなどで聞けないときは null (出さない)
+ */
+export async function polishQuota(): Promise<PolishQuota | null> {
   try {
-    const s = await apiFetch<{ enabled: boolean; allowed: boolean }>('/ai/polish');
-    return s.enabled && s.allowed;
+    const s = await apiFetch<{ enabled: boolean; allowed: boolean; quota?: PolishQuota | null }>('/ai/polish');
+    return s.enabled && s.allowed && s.quota ? s.quota : null;
   } catch {
-    return false;
+    return null;
   }
 }

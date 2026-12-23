@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { apiFetch, getRequestOr404, polishAllowed } from '@/lib/api';
+import { apiFetch, getRequestOr404, polishQuota } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { saveRequestAction } from '@/lib/actions';
 import RequestForm, { type RequestDraft } from '@/components/RequestForm';
@@ -19,7 +19,7 @@ export default async function NewRequestPage(props: { searchParams: Promise<{ ty
     apiFetch<Label[]>('/labels'),
     apiFetch<RequestType[]>('/request-types'),
     copyId ? getRequestOr404(copyId) : Promise.resolve(null),
-    polishAllowed(),
+    polishQuota(),
   ]);
   const types = allTypes.filter((x) => !x.hidden);
   // 種類の指定 (?type=) がなければ、型の指定 (?kind=) の最初の種類にする。

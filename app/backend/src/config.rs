@@ -24,10 +24,10 @@ pub struct Config {
 #[derive(Clone)]
 pub struct PolishConfig {
     pub api_key: Option<String>,
-    /// 1 人が 1 日に使える回数
-    pub rate_per_day: u32,
-    /// 1 グループが 1 日に使える回数
-    pub family_rate_per_day: u32,
+    /// 無料プランの人が 1 か月に使える回数
+    pub free_per_month: i64,
+    /// 有料プランの人が 1 か月に使える回数
+    pub paid_per_month: i64,
 }
 
 // API キーをログに出さない
@@ -35,15 +35,15 @@ impl std::fmt::Debug for PolishConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PolishConfig")
             .field("enabled", &self.api_key.is_some())
-            .field("rate_per_day", &self.rate_per_day)
-            .field("family_rate_per_day", &self.family_rate_per_day)
+            .field("free_per_month", &self.free_per_month)
+            .field("paid_per_month", &self.paid_per_month)
             .finish()
     }
 }
 
 impl PolishConfig {
     fn from_env() -> anyhow::Result<Self> {
-        let number = |name: &str, default: u32| -> anyhow::Result<u32> {
+        let number = |name: &str, default: i64| -> anyhow::Result<i64> {
             match non_empty(name) {
                 None => Ok(default),
                 Some(v) => v.parse().map_err(|_| anyhow::anyhow!("{name} は数で指定してください: {v}")),
@@ -51,8 +51,8 @@ impl PolishConfig {
         };
         Ok(Self {
             api_key: non_empty("ANTHROPIC_API_KEY"),
-            rate_per_day: number("AI_POLISH_RATE_PER_DAY", 10)?,
-            family_rate_per_day: number("AI_POLISH_FAMILY_RATE_PER_DAY", 30)?,
+            free_per_month: number("AI_POLISH_FREE_PER_MONTH", 10)?,
+            paid_per_month: number("AI_POLISH_PAID_PER_MONTH", 100)?,
         })
     }
 }
