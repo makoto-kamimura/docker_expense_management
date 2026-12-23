@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { apiFetch } from '@/api';
 import { money } from '@/format';
-import type { Polished, PolishInput, PolishJob, PolishQuota } from '@/types';
+import type { Polished, PolishHint, PolishHintField, PolishInput, PolishJob, PolishQuota } from '@/types';
 import { Button, C, Card, s } from './ui';
 
 type TextKey = 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'reason' | 'notes' | 'approval_tasks';
@@ -34,6 +34,8 @@ export function usePolish(collect: () => PolishInput) {
   const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ before: PolishInput; after: Polished } | null>(null);
+  // 書き足すと良いこと。案を入れたあと・閉じたあとも、次に整えるまで欄の横に出す
+  const [hints, setHints] = useState<PolishHint[]>([]);
   const before = useRef<PolishInput | null>(null);
   const started = useRef(0);
 
@@ -53,6 +55,7 @@ export function usePolish(collect: () => PolishInput) {
       if (r.status !== 'running' && r.quota) setQuota(r.quota);
       if (r.status === 'done') {
         if (before.current) setResult({ before: before.current, after: r.result });
+        setHints(r.result.missing ?? []);
         setJobId(null);
       } else if (r.status === 'error') {
         setError(r.error);
@@ -75,6 +78,7 @@ export function usePolish(collect: () => PolishInput) {
     const input = collect();
     setError(null);
     setResult(null);
+    setHints([]);
     before.current = input;
     started.current = Date.now();
     try {
@@ -91,6 +95,7 @@ export function usePolish(collect: () => PolishInput) {
     start,
     running: jobId !== null,
     quota,
+    hints,
     error,
     result,
     close: () => setResult(null),
@@ -119,6 +124,43 @@ export function PolishButton({ polish }: { polish: PolishState }) {
       />
       {q && <Text style={[s.muted, { fontSize: 12, textAlign: 'center' }]}>{quotaText(q)}</Text>}
     </View>
+  );
+}
+
+/**
+ * 欄の名前の横に置く印。AI が「書き足すと良い」と挙げたことがあれば出し、押すと吹き出しで見せる
+ */
+export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; fields: PolishHintField[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const mine = hints.filter((h) => fields.includes(h.field));
+  if (mine.length === 0) return null;
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}に書き足すと良いこと（${mine.length} 件）`}
+        hitSlop={8}
+        style={{ borderWidth: 1, borderColor: C.attentionBorderMuted, backgroundColor: C.attentionSubtle, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 }}
+      >
+        <Text style={{ color: C.yellow, fontSize: 11, fontWeight: '600' }}>ヒント{mine.length > 1 ? ` ${mine.length}` : ''}</Text>
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: '#0006', justifyContent: 'center', padding: 24 }}>
+          <Pressable
+            onPress={() => {}}
+            style={{ backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8, padding: 16, gap: 8 }}
+          >
+            <Text style={{ color: C.yellow, fontSize: 12, fontWeight: '600' }}>{label}に書き足すと良いこと</Text>
+            {mine.map((h, i) => (
+              <Text key={i} style={{ color: C.fg, fontSize: 14, lineHeight: 21 }}>・{h.text}</Text>
+            ))}
+            <Text style={[s.muted, { fontSize: 11 }]}>AI の指摘です。次に「AI で整える」を押すまで出ます。</Text>
+            <Button title="閉じる" size="sm" onPress={() => setOpen(false)} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -177,7 +219,7 @@ export function PolishReview({
   polish: PolishState;
   onAdopt: (a: PolishAdoption) => void;
   currency: string;
-  labels: Record<'reason' | 'product' | 'seller' | 'price' | 'productUrl' | 'alternatives', string>;
+  labels: Record<'reason' | 'product' | 'seller' | 'price' | 'productUrl' | 'alternatives' | 'date', string>;
 }) {
   const { result, running, error } = polish;
   const fields: { key: TextKey; label: string; multiline: boolean }[] = [
@@ -190,6 +232,8 @@ export function PolishReview({
     { key: 'notes', label: 'メモ', multiline: true },
     { key: 'approval_tasks', label: '承認したらしてほしいこと', multiline: true },
   ];
+  const hintLabel = (f: PolishHintField): string =>
+    f === 'alternatives' ? labels.alternatives : f === 'planned_date' ? labels.date : f === 'other' ? 'その他' : (fields.find((x) => x.key === f)?.label ?? f);
   const [values, setValues] = useState<Record<TextKey, Record<Side, string>>>({} as Record<TextKey, Record<Side, string>>);
   const [sides, setSides] = useState<Partial<Record<TextKey, Side>>>({});
   const [altSide, setAltSide] = useState<Side>('ai');
@@ -275,8 +319,15 @@ export function PolishReview({
 
         {after.missing.length > 0 && (
           <View style={{ gap: 4 }}>
-            <Text style={[s.muted, { fontSize: 12, fontWeight: '600' }]}>書き足すとよいこと（レビュアーが聞きそうなこと）</Text>
-            {after.missing.map((m, i) => <Text key={i} style={{ color: C.fg }}>・{m}</Text>)}
+            <Text style={[s.muted, { fontSize: 12, fontWeight: '600' }]}>
+              書き足すと良いこと（レビュアーが聞きそうなこと。入力欄の名前の横の「ヒント」からも見られます）
+            </Text>
+            {after.missing.map((m, i) => (
+              <Text key={i} style={{ color: C.fg }}>
+                ・<Text style={s.muted}>{hintLabel(m.field)}：</Text>
+                {m.text}
+              </Text>
+            ))}
           </View>
         )}
 

@@ -5,7 +5,7 @@ import { STATUS_GROUP } from '@/lib/types';
 export type IconName =
   | 'pr' | 'pr-draft' | 'merge' | 'pr-closed' | 'bag' | 'check' | 'x' | 'comment'
   | 'eye' | 'pencil' | 'arrow' | 'paperclip' | 'dot' | 'redo' | 'branch' | 'history' | 'tag' | 'bell'
-  | 'person' | 'reply' | 'plus' | 'send' | 'stamp' | 'check-circle' | 'stop' | 'help';
+  | 'person' | 'reply' | 'plus' | 'send' | 'stamp' | 'check-circle' | 'stop' | 'help' | 'bulb';
 
 export default function Octicon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -59,6 +59,8 @@ export default function Octicon({ name, size = 16, className }: { name: IconName
         return (<><circle cx="8" cy="8" r="5.75" {...p} /><path d="M4 12 12 4" {...p} /></>);
       case 'help':
         return (<><circle cx="8" cy="8" r="6.25" {...p} /><path d="M6.25 6.25a1.75 1.75 0 1 1 2.5 1.6c-.5.25-.75.6-.75 1.15v.25" {...p} /><circle cx="8" cy="11.5" r=".5" fill="currentColor" /></>);
+      case 'bulb':
+        return (<><path d="M5.75 11.25c0-1.75-2.25-2.75-2.25-5.25a4.5 4.5 0 0 1 9 0c0 2.5-2.25 3.5-2.25 5.25" {...p} /><path d="M6 13h4M6.75 15h2.5" {...p} /></>);
       case 'reply':
         return <path d="M6.5 3.5 2.5 7.5l4 4M2.5 7.5h7a4 4 0 0 1 4 4v1" {...p} />;
       case 'dot':

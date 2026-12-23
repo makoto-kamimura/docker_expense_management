@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Octicon from './Octicon';
 import { getPolishAction, startPolishAction } from '@/lib/actions';
 import { money } from '@/lib/format';
-import type { Polished, PolishInput, PolishQuota } from '@/lib/types';
+import type { Polished, PolishHint, PolishHintField, PolishInput, PolishQuota } from '@/lib/types';
 
 /** 見比べて選ぶ欄。文字の欄と、比較の一覧 */
 type TextKey = 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'reason' | 'notes' | 'approval_tasks';
@@ -32,6 +33,8 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
   const [quota, setQuota] = useState(initialQuota);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ before: PolishInput; after: Polished } | null>(null);
+  // 書き足すと良いこと。案を入れたあと・閉じたあとも、次に整えるまで欄の横に出す
+  const [hints, setHints] = useState<PolishHint[]>([]);
   const before = useRef<PolishInput | null>(null);
   const started = useRef(0);
 
@@ -46,6 +49,7 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
       if (r.status !== 'running' && r.quota) setQuota(r.quota);
       if (r.status === 'done') {
         if (before.current) setResult({ before: before.current, after: r.result });
+        setHints(r.result.missing ?? []);
         setJobId(null);
       } else if (r.status === 'error') {
         setError(r.error);
@@ -68,6 +72,7 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
     const input = collect();
     setError(null);
     setResult(null);
+    setHints([]);
     before.current = input;
     started.current = Date.now();
     const r = await startPolishAction(input);
@@ -83,6 +88,7 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
     start,
     running: jobId !== null,
     quota,
+    hints,
     error,
     result,
     close: () => setResult(null),
@@ -118,6 +124,59 @@ export function PolishButton({ polish }: { polish: PolishState }) {
         {polish.running ? 'AI が整えています…' : 'AI で整える'}
       </button>
     </>
+  );
+}
+
+/**
+ * 欄の名前の横に置く印。AI が「書き足すと良い」と挙げたことがあれば出し、押すと吹き出しで見せる。
+ * fields はこの欄で見せるもの (見出しにはどの欄にも当てはまらない other も出す)
+ */
+export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; fields: PolishHintField[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const mine = hints.filter((h) => fields.includes(h.field));
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  if (mine.length === 0) return null;
+  return (
+    // ラベルの中に置くので、押しても入力欄に移らないようにする
+    <span className="hint-pop" ref={ref} onClick={(e) => e.preventDefault()}>
+      <button
+        type="button"
+        className="hint-pop-btn"
+        aria-expanded={open}
+        aria-label={`${label}に書き足すと良いこと（${mine.length} 件）`}
+        title="書き足すと良いこと"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Octicon name="bulb" size={14} />
+        {mine.length > 1 && <span className="hint-pop-count">{mine.length}</span>}
+      </button>
+      {open && (
+        <span className="hint-pop-body" role="dialog" aria-label={`${label}に書き足すと良いこと`}>
+          <span className="hint-pop-title">書き足すと良いこと</span>
+          <span className="hint-pop-list">
+            {mine.map((h, i) => (
+              <span key={i} className="hint-pop-item">{h.text}</span>
+            ))}
+          </span>
+          <span className="hint-pop-note">AI の指摘です。次に「AI で整える」を押すまで出ます。</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -206,7 +265,7 @@ export function PolishReview({
   onAdopt: (a: PolishAdoption) => void;
   currency: string;
   /** 欄の名前 (種類によって変わる) */
-  labels: Record<'reason' | 'product' | 'seller' | 'price' | 'productUrl' | 'alternatives', string>;
+  labels: Record<'reason' | 'product' | 'seller' | 'price' | 'productUrl' | 'alternatives' | 'date', string>;
 }) {
   const { result, running, error } = polish;
   const fields: { key: TextKey; label: string; multiline: boolean }[] = [
@@ -219,6 +278,8 @@ export function PolishReview({
     { key: 'notes', label: 'メモ', multiline: true },
     { key: 'approval_tasks', label: '承認したらしてほしいこと', multiline: true },
   ];
+  const hintLabel = (f: PolishHintField): string =>
+    f === 'alternatives' ? labels.alternatives : f === 'planned_date' ? labels.date : f === 'other' ? 'その他' : (fields.find((x) => x.key === f)?.label ?? f);
   // 変わった欄だけを見比べる。値は書き足せるように、選ぶ前から両方を持つ
   const [values, setValues] = useState<Record<TextKey, Record<Side, string>>>({} as Record<TextKey, Record<Side, string>>);
   const [sides, setSides] = useState<Partial<Record<TextKey, Side>>>({});
@@ -326,9 +387,16 @@ export function PolishReview({
 
         {after.missing.length > 0 && (
           <div className="polish-item">
-            <div className="polish-head">書き足すとよいこと（レビュアーが聞きそうなこと）</div>
+            <div className="polish-head">
+              書き足すと良いこと（レビュアーが聞きそうなこと。入力欄の名前の横の <Octicon name="bulb" size={12} /> からも見られます）
+            </div>
             <ul className="polish-list">
-              {after.missing.map((m, i) => <li key={i}>{m}</li>)}
+              {after.missing.map((m, i) => (
+                <li key={i}>
+                  <span className="muted">{hintLabel(m.field)}：</span>
+                  {m.text}
+                </li>
+              ))}
             </ul>
           </div>
         )}

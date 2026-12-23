@@ -1,7 +1,7 @@
 //! 下書きの「AI で整える」(README の 8.9 節・19.9 節)。
 //!
 //! 入力中の稟議の内容を Claude に渡し、体裁をそろえた案 (タイトル・理由・メモ・承認したらしてほしいこと)、
-//! 足りない点、Web で調べた比較の候補を作ってもらう。案は保存せずに返し、画面で見比べて採用した項目だけを
+//! 書き足すと良いこと、Web で調べた比較の候補を作ってもらう。案は保存せずに返し、画面で見比べて採用した項目だけを
 //! 入力欄に入れる。Web 検索を含むと 1 分を超えることがあるので、受け付けてジョブの ID を返し、画面が結果を取りに来る。
 //! ジョブはメモリに持つ (API は 1 プロセス。再起動で消える)。
 
@@ -13,7 +13,7 @@ use std::{
 
 use anthropic::types::{
     beta::messages::{
-        BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaStopReason,
+        BetaAllowedCaller, BetaEffortLevel, BetaMessageParam, BetaOutputConfig, BetaStopReason,
         BetaThinkingConfigAdaptive, BetaTool, BetaUserLocation, BetaWebSearchTool20260318,
         MessageCreateParams,
     },
@@ -39,7 +39,7 @@ use crate::{
 const MAX_FIELD: usize = 20_000;
 /// 比較する商品の数の上限 (稟議の比較と同じ)
 const MAX_ALTERNATIVES: usize = 20;
-/// 足りない点・参考ページの数の上限
+/// 書き足すと良いこと・参考ページの数の上限
 const MAX_MISSING: usize = 8;
 const MAX_SOURCES: usize = 8;
 /// 金額の上限 (おかしな値を捨てる)
@@ -113,14 +113,40 @@ pub struct Polished {
     pub price: Option<i64>,
     /// 商品・行き先の URL。入っていればそのまま、空なら調べて埋める。わからなければ null
     pub product_url: Option<String>,
-    /// レビュアーが聞きそうなのに書かれていないこと。1 項目 1 文
-    pub missing: Vec<String>,
+    /// 書き足すと良いこと (レビュアーが聞きそうなのに書かれていないこと)。どの欄に足すかを添える
+    pub missing: Vec<Hint>,
     /// 比較の全体。今の比較を同じ順で残して空欄 (金額・URL・メモ) を埋め、そのあとに Web で調べた候補 (3 件まで) を足す
     pub alternatives: Vec<SuggestedAlternative>,
     /// 参考にした Web のページ
     pub sources: Vec<Source>,
     /// 何をどう変えたかの短い説明 (1〜2 文)
     pub summary: String,
+}
+
+/// 書き足すと良いこと 1 つ。画面は欄の名前の横に印を出し、押すと見せる
+#[derive(Debug, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Hint {
+    /// 書き足す欄。title / product_name / seller / price / product_url / planned_date / reason / alternatives / approval_tasks / notes。
+    /// どの欄にも当てはまらなければ other
+    pub field: HintField,
+    /// 何を書き足すと良いか。1 文
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HintField {
+    Title,
+    ProductName,
+    Seller,
+    Price,
+    ProductUrl,
+    PlannedDate,
+    Reason,
+    Alternatives,
+    ApprovalTasks,
+    Notes,
+    Other,
 }
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -362,7 +388,10 @@ const SYSTEM: &str = "\
 
 ## してほしいこと
 1. 体裁をそろえる: タイトル・理由・メモ・承認したらしてほしいことを、読みやすい形に整える。誤字や言い回しも直す。
-2. 足りない点を挙げる: 家族のレビュアーが承認の前に聞きそうなのに、書かれていないことを missing に挙げる。
+2. 書き足すと良いことを挙げる: 家族のレビュアーが承認の前に聞きそうなのに、書かれていないことを missing に挙げる。\
+1 つごとに、書き足す欄 (field) と、何を書き足すと良いか (text。「〜を書くと良い」の形の 1 文) にする。\
+field は、予算や金額なら price、使い方や今の物の状態なら reason、他の候補なら alternatives、日付なら planned_date のように選び、\
+どの欄にも当てはまらなければ other にする。同じ欄に 3 つまで、全部で 8 つまで。
 3. タイトルを整える: 内容に合った、短くて具体的なタイトル (40 文字まで) にする。
 4. 空欄を埋める: product_name・seller・price・product_url が空 (null) なら、内容と web_search で調べたことから埋める。\
 すでに入っている値はそのまま返す。わからなければ null。\
@@ -423,18 +452,17 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
         "次の稟議の下書きを整えてください。\n<draft>\n{}\n</draft>",
         serde_json::to_string_pretty(&draft)?
     );
+    // 検索はコードの実行を通さず、モデルから直接呼ばせる
     let search = BetaWebSearchTool20260318::new()
+        .allowed_callers(vec![BetaAllowedCaller::Direct])
         .max_uses(MAX_SEARCHES)
         .user_location(BetaUserLocation::new().country("JP").timezone("Asia/Tokyo"));
-    let mut params = MessageCreateParams::new(Model::ClaudeSonnet5_5, [BetaMessageParam::user(user)], 16_000)
+    let mut params = MessageCreateParams::new(Model::ClaudeHaiku5_5, [BetaMessageParam::user(user)], 16_000)
         .system(SYSTEM.to_string())
         .thinking(BetaThinkingConfigAdaptive::new())
-        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
+        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::High))
         .add_tool(search)
-        .add_tool(BetaTool::strict_for_type::<Polished>(TOOL_NAME).description("整えた結果を返す。最後に 1 回だけ呼ぶ"))
-        // 安全のための判定で断られたときは、サーバー側で別のモデルに切り替える
-        .add_beta("server-side-fallback-2026-07-01")
-        .fallbacks(BetaFallbacksParam::Default);
+        .add_tool(BetaTool::strict_for_type::<Polished>(TOOL_NAME).description("整えた結果を返す。最後に 1 回だけ呼ぶ"));
 
     let mut reminded = false;
     for _ in 0..MAX_TURNS {
@@ -495,8 +523,8 @@ fn sanitize(p: Polished) -> Polished {
         missing: p
             .missing
             .into_iter()
-            .map(|m| clip(m.trim().to_string(), 300))
-            .filter(|m| !m.is_empty())
+            .map(|m| Hint { field: m.field, text: clip(m.text.trim().to_string(), 300) })
+            .filter(|m| !m.text.is_empty())
             .take(MAX_MISSING)
             .collect(),
         alternatives: p
@@ -535,7 +563,10 @@ mod tests {
             seller: Some(" 家電店 ".into()),
             price: Some(-5),
             product_url: Some("javascript:alert(1)".into()),
-            missing: vec!["予算の上限".into(), "  ".into()],
+            missing: vec![
+                Hint { field: HintField::Price, text: " 予算の上限を書くと良い ".into() },
+                Hint { field: HintField::Reason, text: "  ".into() },
+            ],
             alternatives: vec![
                 SuggestedAlternative { name: "A".into(), price: Some(30_000), url: Some("https://example.com/a".into()), notes: "軽い".into() },
                 SuggestedAlternative { name: "B".into(), price: Some(-1), url: Some("javascript:alert(1)".into()), notes: String::new() },
@@ -555,7 +586,7 @@ mod tests {
     fn sanitize_keeps_only_safe_and_limited_values() {
         let p = sanitize(polished());
         assert_eq!(p.title, "掃除機を買い替えたい");
-        assert_eq!(p.missing, vec!["予算の上限".to_string()]);
+        assert_eq!(p.missing, vec![Hint { field: HintField::Price, text: "予算の上限を書くと良い".into() }]);
         assert_eq!(p.product_name, None);
         assert_eq!(p.seller.as_deref(), Some("家電店"));
         assert_eq!(p.price, None);
@@ -565,6 +596,14 @@ mod tests {
         assert_eq!(p.alternatives[1].price, None);
         assert_eq!(p.alternatives[1].url, None);
         assert_eq!(p.sources.len(), 1);
+    }
+
+    #[test]
+    fn hint_field_is_snake_case_in_json() {
+        let v = serde_json::to_value(Hint { field: HintField::ApprovalTasks, text: "x".into() }).unwrap();
+        assert_eq!(v, json!({ "field": "approval_tasks", "text": "x" }));
+        let schema = serde_json::to_value(schemars::schema_for!(Hint)).unwrap().to_string();
+        assert!(schema.contains("\"product_url\"") && schema.contains("\"other\""));
     }
 
     #[test]

@@ -5,12 +5,13 @@ import {
   submitMissing,
   type Label,
   type Member,
+  type PolishHintField,
   type PolishQuota,
   type RequestType,
 } from '@/lib/types';
 import LabelChip from './LabelChip';
 import Markdown from './Markdown';
-import { PolishButton, PolishReview, usePolish, type PolishAdoption } from './PolishPanel';
+import { PolishButton, PolishHintIcon, PolishReview, usePolish, type PolishAdoption } from './PolishPanel';
 
 export interface AlternativeDraft {
   name: string;
@@ -137,6 +138,10 @@ export default function RequestForm({
     }
   };
   const polishState = usePolish(collectForPolish, polish);
+  // AI が挙げた「書き足すと良いこと」を、欄の名前の横に出す (README 8.9 節)
+  const hint = (field: PolishHintField, label: string) => (
+    <PolishHintIcon hints={polishState.hints} fields={[field]} label={label} />
+  );
 
   return (
     <form
@@ -211,29 +216,29 @@ export default function RequestForm({
       </div>
 
       <div className="box">
-        <div className="box-head"><h2>{type ? type.name : t.what}</h2></div>
+        <div className="box-head"><h2>{type ? type.name : t.what}{hint('other', 'この稟議')}</h2></div>
         <div className="box-body">
           <div className="row">
-            <label htmlFor="title">タイトル<span className="req">*</span></label>
+            <label htmlFor="title">タイトル<span className="req">*</span>{hint('title', 'タイトル')}</label>
             <input id="title" name="title" required maxLength={200} defaultValue={defaults?.title ?? ''} placeholder={t.titleExample} />
           </div>
           <div className="form-grid">
             <div className="row">
-              <label htmlFor="price">{t.price}<span className="req">*</span><span className="hint">{currency === 'JPY' ? '円' : currency}</span></label>
+              <label htmlFor="price">{t.price}<span className="req">*</span><span className="hint">{currency === 'JPY' ? '円' : currency}</span>{hint('price', t.price)}</label>
               <input id="price" name="price" type="number" min={0} step={1} required defaultValue={defaults?.price ?? ''} placeholder="128000" />
             </div>
             <div className="row">
-              <label htmlFor="seller">{t.seller}{t.sellerRequired && <span className="req">*</span>}</label>
+              <label htmlFor="seller">{t.seller}{t.sellerRequired && <span className="req">*</span>}{hint('seller', t.seller)}</label>
               <input id="seller" name="seller" defaultValue={defaults?.seller ?? ''} placeholder={t.sellerExample} />
             </div>
           </div>
           <div className="form-grid">
             <div className="row">
-              <label htmlFor="product_name">{t.product}{t.productRequired && <span className="req">*</span>}</label>
+              <label htmlFor="product_name">{t.product}{t.productRequired && <span className="req">*</span>}{hint('product_name', t.product)}</label>
               <input id="product_name" name="product_name" defaultValue={defaults?.product_name ?? ''} placeholder={t.productExample} />
             </div>
             <div className="row">
-              <label htmlFor="product_url">{t.productUrl}</label>
+              <label htmlFor="product_url">{t.productUrl}{hint('product_url', t.productUrl)}</label>
               <input id="product_url" name="product_url" type="url" pattern="https?://.+" defaultValue={defaults?.product_url ?? ''} placeholder="https://..." />
             </div>
           </div>
@@ -258,7 +263,7 @@ export default function RequestForm({
           </div>
           <div className="form-grid">
             <div className="row">
-              <label htmlFor="planned_date">{t.date}</label>
+              <label htmlFor="planned_date">{t.date}{hint('planned_date', t.date)}</label>
               <input id="planned_date" name="planned_date" type="date" defaultValue={defaults?.planned_date ?? ''} />
             </div>
             {t.hasEndDate && (
@@ -274,7 +279,7 @@ export default function RequestForm({
       <MarkdownField
         name="reason"
         label={t.reason}
-        heading={<>{t.reason}<span className="req">*</span></>}
+        heading={<>{t.reason}<span className="req">*</span>{hint('reason', t.reason)}</>}
         rows={6}
         value={reasonText}
         onChange={setReasonText}
@@ -284,7 +289,7 @@ export default function RequestForm({
 
       <div className="box">
         <div className="box-head">
-          <h2>{t.alternatives}</h2>
+          <h2>{t.alternatives}{hint('alternatives', t.alternatives)}</h2>
           <button type="button" className="btn-sm" onClick={() => setAlternatives((p) => [...p, emptyAlternative()])}>
             追加
           </button>
@@ -363,7 +368,7 @@ export default function RequestForm({
       <MarkdownField
         name="approval_tasks"
         label="承認したらしてほしいこと"
-        heading={<>承認したらしてほしいこと <span className="ja">任意</span></>}
+        heading={<>承認したらしてほしいこと <span className="ja">任意</span>{hint('approval_tasks', '承認したらしてほしいこと')}</>}
         rows={3}
         value={tasksText}
         onChange={setTasksText}
@@ -374,7 +379,7 @@ export default function RequestForm({
       <MarkdownField
         name="notes"
         label="メモ"
-        heading={<>メモ <span className="ja">任意</span></>}
+        heading={<>メモ <span className="ja">任意</span>{hint('notes', 'メモ')}</>}
         rows={3}
         value={notesText}
         onChange={setNotesText}
@@ -386,7 +391,7 @@ export default function RequestForm({
           polish={polishState}
           onAdopt={adoptPolish}
           currency={currency}
-          labels={{ reason: t.reason, product: t.product, seller: t.seller, price: t.price, productUrl: t.productUrl, alternatives: t.alternatives }}
+          labels={{ reason: t.reason, product: t.product, seller: t.seller, price: t.price, productUrl: t.productUrl, alternatives: t.alternatives, date: t.date }}
         />
       )}
 

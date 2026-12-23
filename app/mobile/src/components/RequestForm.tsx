@@ -6,6 +6,7 @@ import {
   submitMissing,
   type Label,
   type Member,
+  type PolishHintField,
   type RequestDetail,
   type RequestKind,
   type RequestType,
@@ -13,7 +14,7 @@ import {
 import { LabelChip } from './Labels';
 import { Button, C, Card, s } from './ui';
 import Markdown from './Markdown';
-import { PolishButton, PolishReview, usePolish, type PolishAdoption } from './PolishCard';
+import { PolishButton, PolishHintIcon, PolishReview, usePolish, type PolishAdoption } from './PolishCard';
 
 interface AltDraft {
   name: string;
@@ -173,6 +174,14 @@ export default function RequestForm({
   };
   const polish = usePolish(collectForPolish);
   const showPolish = polish.quota !== null && isDraft;
+  // AI が挙げた「書き足すと良いこと」を、欄の名前の横に出す (README 8.9 節)
+  const hint = (field: PolishHintField, label: string) => <PolishHintIcon hints={polish.hints} fields={[field]} label={label} />;
+  const fieldLabel = (text: string, field: PolishHintField, label: string, first = false) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: first ? 0 : 12, marginBottom: 4 }}>
+      <Text style={[s.label, { marginTop: 0, marginBottom: 0 }]}>{text}</Text>
+      {hint(field, label)}
+    </View>
+  );
 
   const scroll = useRef<ScrollViewInstance>(null);
   // 申請に足りない項目 (ボタンは無効にせず、押したときと、ボタンの下に表示する)
@@ -239,18 +248,18 @@ export default function RequestForm({
         </View>
       </Card>
 
-      <Card title={type ? type.name : t.what}>
-        <Text style={[s.label, { marginTop: 0 }]}>タイトル *</Text>
+      <Card title={type ? type.name : t.what} badge={hint('other', 'この稟議')}>
+        {fieldLabel('タイトル *', 'title', 'タイトル', true)}
         <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder={t.titleExample} />
-        <Text style={s.label}>{t.price} * ({currency === 'JPY' ? '円' : currency})</Text>
+        {fieldLabel(`${t.price} * (${currency === 'JPY' ? '円' : currency})`, 'price', t.price)}
         <TextInput style={s.input} value={price} onChangeText={setPrice} keyboardType="number-pad" placeholder="128000" />
-        <Text style={s.label}>{t.product}{t.productRequired ? ' *' : ''}</Text>
+        {fieldLabel(`${t.product}${t.productRequired ? ' *' : ''}`, 'product_name', t.product)}
         <TextInput style={s.input} value={productName} onChangeText={setProductName} placeholder={t.productExample} />
-        <Text style={s.label}>{t.seller}{t.sellerRequired ? ' *' : ''}</Text>
+        {fieldLabel(`${t.seller}${t.sellerRequired ? ' *' : ''}`, 'seller', t.seller)}
         <TextInput style={s.input} value={seller} onChangeText={setSeller} placeholder={t.sellerExample} />
-        <Text style={s.label}>{t.productUrl}</Text>
+        {fieldLabel(t.productUrl, 'product_url', t.productUrl)}
         <TextInput style={s.input} value={productUrl} onChangeText={setProductUrl} autoCapitalize="none" keyboardType="url" placeholder="https://..." />
-        <Text style={s.label}>{t.date} (YYYY-MM-DD)</Text>
+        {fieldLabel(`${t.date} (YYYY-MM-DD)`, 'planned_date', t.date)}
         <TextInput style={s.input} value={plannedDate} onChangeText={setPlannedDate} placeholder="2026-10-01" />
         {t.hasEndDate && (
           <>
@@ -279,6 +288,7 @@ export default function RequestForm({
 
       <Card
         title={`${t.reason} *`}
+        badge={hint('reason', t.reason)}
         right={<Text style={s.link} onPress={() => setReasonPreview((p) => !p)}>{reasonPreview ? '書く' : 'プレビュー'}</Text>}
       >
         {reasonPreview ? (
@@ -299,6 +309,7 @@ export default function RequestForm({
 
       <Card
         title={t.alternatives}
+        badge={hint('alternatives', t.alternatives)}
         right={<Text style={s.link} onPress={() => setAlts((p) => [...p, { name: '', price: '', url: '', notes: '' }])}>＋ 追加</Text>}
       >
         {alts.length === 0 && <Text style={s.muted}>他の候補と比べると説得力が増します。</Text>}
@@ -364,6 +375,7 @@ export default function RequestForm({
       <Card
         title="承認したらしてほしいこと"
         ja="任意"
+        badge={hint('approval_tasks', '承認したらしてほしいこと')}
         right={<Text style={s.link} onPress={() => setTasksPreview((p) => !p)}>{tasksPreview ? '書く' : 'プレビュー'}</Text>}
       >
         {tasksPreview ? (
@@ -387,6 +399,7 @@ export default function RequestForm({
       <Card
         title="メモ"
         ja="任意"
+        badge={hint('notes', 'メモ')}
         right={<Text style={s.link} onPress={() => setNotesPreview((p) => !p)}>{notesPreview ? '書く' : 'プレビュー'}</Text>}
       >
         {notesPreview ? (
@@ -404,7 +417,7 @@ export default function RequestForm({
           polish={polish}
           onAdopt={adoptPolish}
           currency={currency}
-          labels={{ reason: t.reason, product: t.product, seller: t.seller, price: t.price, productUrl: t.productUrl, alternatives: t.alternatives }}
+          labels={{ reason: t.reason, product: t.product, seller: t.seller, price: t.price, productUrl: t.productUrl, alternatives: t.alternatives, date: t.date }}
         />
       )}
 
