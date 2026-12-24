@@ -502,7 +502,9 @@ field は、予算や金額なら price、使い方や今の物の状態なら r
 すでに入っている値はそのまま返す。わからなければ null。\
 (買う: 商品名・購入先・金額・商品の URL、行く: 行き先・予約先・予算・行き先の URL、する: やること・申込先や場所・費用・参考 URL)
 5. 比較を埋める: alternatives には比較の全体を返す。今の比較は同じ順・同じ名前で残し、空の金額・URL・メモを調べて埋める。\
-そのあとに、比較に足すとよい候補を 3 件まで足す (すでにあるもの・稟議の本体と同じものは足さない)。
+そのあとに、同じ目的を満たす別の候補を足す (すでにあるもの・稟議の本体と同じものは足さない。足すのは 3 件まで)。\
+申請の内容が本当に適切かを比べて判断できるように、比較の対象は必ず付ける。今の比較がなければ 2〜3 件足し、空の配列で返さない。\
+値段の安いもの・高いもの・種類の違うものなど、違いが分かる候補を選び、メモに本体との違いを書く。
 6. Web で調べて足す: 今の値段の目安・行き先の料金や営業時間など、判断に役立つ事実を、理由かメモに短く書く。\
 参考にしたページを sources に入れる。
 
@@ -512,7 +514,8 @@ field は、予算や金額なら price、使い方や今の物の状態なら r
 - メーカー・店・施設の公式のページを優先する。金額は、できれば 2 つ以上のページで確かめ、税込みの今の値段を使う。\
 古いページ (今日の日付から見て) の値段や、別の型番・容量・中古の値段を混ぜない。
 - 金額や URL は、同じ商品・同じ行き先だと検索の結果で確かめられたものだけを入れる。確かめられなければ null にし、missing に「〜を確かめて書くと良い」と挙げる。
-- 比較に足す候補は、今も買える・行けると確かめられたものだけにし、根拠のページの URL を必ず付ける。
+- 比較に足す候補は、今も買える・行けると確かめられたものだけにし、根拠のページの URL を必ず付ける。\
+見つからなければ、価格帯・メーカー・種類・場所を広げて調べ直す。
 - 申請者が書いた金額や事実が、調べた結果と食い違うときは、書き換えずに、食い違いを missing に挙げる。
 
 ## 理由の形
@@ -561,7 +564,29 @@ struct Usage {
     searches: i64,
 }
 
+/// 案を作る。比較の対象が付かなければ 1 回だけ調べ直させ、それでもなければ、そのことを書き足すと良いことに挙げる
 async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, usage: &mut Usage) -> anyhow::Result<Polished> {
+    let mut without_alternatives = None;
+    match converse(client, input, currency, usage, &mut without_alternatives).await {
+        Ok(p) => Ok(note_missing_alternatives(p)),
+        // 比較を調べ直している途中で失敗したら、その前にできていた案を使う
+        Err(e) => match without_alternatives {
+            Some(p) => {
+                tracing::warn!("polish could not add alternatives: {e:#}");
+                Ok(note_missing_alternatives(p))
+            }
+            None => Err(e),
+        },
+    }
+}
+
+async fn converse(
+    client: &anthropic::Client,
+    input: &PolishInput,
+    currency: &str,
+    usage: &mut Usage,
+    without_alternatives: &mut Option<Polished>,
+) -> anyhow::Result<Polished> {
     let draft = serde_json::to_string_pretty(&draft_json(input, currency))?;
     let today = (Utc::now() + chrono::Duration::hours(9)).format("%Y-%m-%d");
     let user = format!("今日は {today} です。Web で調べてから、次の稟議の下書きを整えてください。\n<draft>\n{draft}\n</draft>");
@@ -613,7 +638,12 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
                 search_reminded = true;
                 NOT_SEARCHED
             } else if let Some(polished) = polished {
-                return Ok(keep_verified(sanitize(polished), input, &draft, &found));
+                let polished = keep_verified(sanitize(polished), input, &draft, &found);
+                if !polished.alternatives.is_empty() || without_alternatives.is_some() {
+                    return Ok(polished);
+                }
+                *without_alternatives = Some(polished);
+                NO_ALTERNATIVES
             } else if !shape_reminded {
                 shape_reminded = true;
                 WRONG_SHAPE
@@ -653,6 +683,11 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
 const NOT_SEARCHED: &str = "まだ Web で調べていないので、受け取れません。web_search で金額・URL・候補を確かめてから、\
 もう一度 submit_polish を呼んでください。";
 
+/// 比較の対象がない (または、検索の結果で確かめられずにすべて外れた) ときの返事
+const NO_ALTERNATIVES: &str = "比較の対象が 1 件もないので、受け取れません。同じ目的を満たす別の候補を、価格帯・メーカー・種類・場所を広げて \
+web_search で調べ、検索の結果に出てきたページの URL を付けて alternatives に 2〜3 件入れてください。\
+ほかの内容は変えずに、もう一度 submit_polish を呼んでください。";
+
 /// 決めた形で返してこなかったときの返事
 const WRONG_SHAPE: &str = "形が違うので、受け取れません。missing・alternatives・sources は文字列にせず、JSON の配列のまま渡してください。\
 内容は変えずに、もう一度 submit_polish を呼んでください。";
@@ -675,6 +710,19 @@ fn url_key(u: &str) -> Option<String> {
     let host = u.host_str()?;
     let query = u.query().map(|q| format!("?{q}")).unwrap_or_default();
     Some(format!("{}{}{query}", host.trim_start_matches("www."), u.path().trim_end_matches('/')))
+}
+
+/// 比較の対象を付けられなかったときは、申請者が自分で足せるように知らせる
+fn note_missing_alternatives(mut p: Polished) -> Polished {
+    if p.alternatives.is_empty() {
+        p.missing.retain(|m| m.field != HintField::Alternatives);
+        p.missing.truncate(MAX_MISSING - 1);
+        p.missing.push(Hint {
+            field: HintField::Alternatives,
+            text: "Web で確かめられる比較の対象が見つかりませんでした。別の候補や、今のまま続ける場合との比較を書くと良い".into(),
+        });
+    }
+    p
 }
 
 /// 確かめられない値を案から外す。URL は、検索の結果に出てきたか、申請者が書いたものだけを残す。
@@ -860,6 +908,18 @@ mod tests {
         assert!(p.sources.is_empty());
         // 申請者が書いた候補は残し、足した候補は外す
         assert_eq!(p.alternatives.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["C"]);
+    }
+
+    #[test]
+    fn missing_alternatives_are_pointed_out() {
+        let with = note_missing_alternatives(sanitize(polished()));
+        assert!(with.missing.iter().all(|m| m.field != HintField::Alternatives));
+        let mut p = sanitize(polished());
+        p.alternatives.clear();
+        p.missing = (0..MAX_MISSING).map(|i| Hint { field: HintField::Reason, text: i.to_string() }).collect();
+        let p = note_missing_alternatives(p);
+        assert_eq!(p.missing.len(), MAX_MISSING);
+        assert_eq!(p.missing.last().unwrap().field, HintField::Alternatives);
     }
 
     #[test]
