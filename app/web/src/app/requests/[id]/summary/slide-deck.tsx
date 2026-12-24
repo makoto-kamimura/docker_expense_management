@@ -9,15 +9,16 @@ const SLIDE_H = 720;
 /**
  * 子要素を 1 枚ずつのスライドとして表示する。
  * ←/→ キー・ボタン・目次で移動、「Show all」で全スライドを縦に並べる。印刷時は常に全スライドを 1 ページずつ出す。
- * 「投影」で全画面のプレゼンモードに入り、持ち時間 (基本 15 分) のタイマーを出す。
+ * 「投影」で全画面のプレゼンモードに入り、持ち時間 (基本 15 分) のタイマーを出す。autoPresent なら最初から投影する。
  */
-export default function SlideDeck({ titles, children }: { titles: string[]; children: React.ReactNode }) {
+export default function SlideDeck({ titles, autoPresent = false, children }: { titles: string[]; autoPresent?: boolean; children: React.ReactNode }) {
   const slides = Children.toArray(children);
   const [index, setIndex] = useState(0);
   const [showAll, setShowAll] = useState(false);
-  const [presenting, setPresenting] = useState(false);
+  const [presenting, setPresenting] = useState(autoPresent);
   const [scale, setScale] = useState(1);
   const deckRef = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
   const timer = usePresentTimer();
   const { start: startTimer, toggle: toggleTimer } = timer;
   const last = slides.length - 1;
@@ -36,6 +37,25 @@ export default function SlideDeck({ titles, children }: { titles: string[]; chil
   const endPresent = useCallback(() => {
     setPresenting(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }, []);
+
+  // 開いてすぐ投影するとき。読み直しや「戻る」でまた投影にならないよう、?present=1 は URL から外す
+  useEffect(() => {
+    if (!autoPresent) return;
+    startTimer();
+    window.history.replaceState(null, '', window.location.pathname);
+  }, [autoPresent, startTimer]);
+
+  // 「スライドで見る」はページごと全画面にするので、投影のままほかの画面へ移ったら解除する
+  // (開発時の StrictMode の付け直しでは解除しない)
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      setTimeout(() => {
+        if (!mounted.current && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }, 0);
+    };
   }, []);
 
   // ブラウザ側 (Esc・F11 など) で全画面が解除されたらプレゼンモードも抜ける
