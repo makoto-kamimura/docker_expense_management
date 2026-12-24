@@ -235,7 +235,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
           <span id="entry-last" />
 
           <h2 className="indent phase-head" id="next">次にやること</h2>
-          <StatusPanel detail={d} meId={user.id} />
+          <StatusPanel detail={d} meId={user.id} typeName={type.name} />
           {p.can_comment && r.status !== 'draft' && (
             <div className="indent">
               <CommentForm requestId={r.id} meName={user.name} />

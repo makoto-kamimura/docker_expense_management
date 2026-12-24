@@ -147,7 +147,7 @@ export default function RequestsScreen() {
               <Text style={{ fontSize: 16, fontWeight: '600', color: C.fg }}>{item.title}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <StatusBadge status={item.status} myTurn={item.my_turn} />
-                {item.has_proposal && <Text style={{ fontSize: 12, fontWeight: '600', color: C.yellow }}>💡 AI の提案</Text>}
+                {item.has_proposal && <Text accessibilityLabel="AI の提案があります" style={{ fontSize: 14 }}>💡</Text>}
                 <Text style={s.muted}>
                   {item.requester_name} の申請 · レビュアー: {item.reviewer_names.join('、') || '—'}
                   {item.assignee_name ? ` · 担当: ${item.assignee_name}` : ''}

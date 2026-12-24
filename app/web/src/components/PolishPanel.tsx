@@ -177,7 +177,6 @@ export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; 
         onClick={() => setOpen((o) => !o)}
       >
         <Octicon name="bulb" size={14} />
-        {mine.length > 1 && <span className="hint-pop-count">{mine.length}</span>}
       </button>
       {open && (
         <span className="hint-pop-body" role="dialog" aria-label={`${label}に書き足すと良いこと`}>
@@ -187,7 +186,7 @@ export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; 
               <span key={i} className="hint-pop-item">{h.text}</span>
             ))}
           </span>
-          <span className="hint-pop-note">AI の指摘です。次に「AI で整える」を押すまで出ます。</span>
+          <span className="hint-pop-note">AI の指摘です。レビューを依頼すると消えます。</span>
         </span>
       )}
     </span>

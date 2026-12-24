@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Image, Linking, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Linking, Pressable, ScrollView, Text, TextInput, View, Share, type ScrollViewInstance } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { apiFetch, getToken, linkPreviewUrl } from '@/api';
 import { checkpoints, currentPhase, dateRange, dayKey, describeEvent, fmtDay, fmtTime, hostOf, money, phaseStarted, splitTimeline, timeAgo, type FlowPhase } from '@/format';
@@ -12,6 +12,7 @@ import { StatusMap } from '@/components/FlowDiagram';
 import { DECISION_LABEL, KIND_TEXT, actorOf, typeOf, type Me, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
 import { useTheme } from '@/theme';
 import Markdown from '@/components/Markdown';
+import { claudePrompt } from '@/claude-prompt';
 import { confirmProposal } from '@/components/PolishCard';
 
 type Action = 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen';
@@ -324,6 +325,7 @@ export default function RequestDetailScreen() {
             <Text style={{ fontWeight: '700' }}>この稟議は下書きです</Text>
             {d.proposal && <Text style={s.muted}>AI の提案があります。編集画面で見られます（レビューを依頼すると消えます）。</Text>}
             {p.can_edit && <Button title="編集" onPress={() => router.push(`/requests/edit/${r.id}`)} />}
+            <Button title="Claude に聞く文章をコピー・共有" onPress={() => void Share.share({ message: claudePrompt(d, typeOf(types, r.type_id, r.kind).name) }).catch(() => {})} />
             {p.can_submit ? (
               <Button title="プッシュ&プルリクエスト(レビュー依頼)" variant="primary" busy={busy} onPress={() => (d.proposal ? confirmProposal(() => run('submit')) : run('submit'))} />
             ) : p.can_edit ? (
