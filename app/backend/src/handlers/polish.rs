@@ -38,6 +38,12 @@ use crate::{
 
 /// 1 つの欄に渡す文字数の上限 (理由などの保存の上限と同じ)
 const MAX_FIELD: usize = 20_000;
+/// 短い欄 (種類の名前・商品名・購入先・比較の名前) と URL・日付の文字数の上限
+const MAX_SHORT: usize = 1_000;
+const MAX_URL: usize = 2_000;
+const MAX_DATE: usize = 40;
+/// すべての欄の合計の文字数の上限
+const MAX_TOTAL: usize = 60_000;
 /// 比較する商品の数の上限 (稟議の比較と同じ)
 const MAX_ALTERNATIVES: usize = 20;
 /// 書き足すと良いこと・参考ページの数の上限
@@ -237,6 +243,17 @@ async fn quota<'e, E: sqlx::PgExecutor<'e>>(db: E, cfg: &crate::config::PolishCo
     Ok(Quota { plan, limit, used, remaining: (limit - used).max(0), resets_at })
 }
 
+/// 今日 (日本時間) に始めた、全員の合計の回数。失敗した回も数える
+async fn started_today<'e, E: sqlx::PgExecutor<'e>>(db: E) -> ApiResult<i64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM ai_polish_runs
+          WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo')",
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(n)
+}
+
 #[derive(Debug, Serialize)]
 pub struct JobCreated {
     pub job_id: Uuid,
@@ -335,6 +352,14 @@ pub async fn start(
             "今月の「AI で整える」の回数（{plan}は月 {} 回）を使い切りました。来月 1 日にまた使えます",
             q.limit
         )));
+    }
+    // 全員の合計の上限。人ごとのロックのあとに取る (順番を決めておき、互いに待ち合わないようにする)
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('ai_polish_total', 0))")
+        .execute(&mut *tx)
+        .await?;
+    if started_today(&mut *tx).await? >= state.config.polish.total_per_day {
+        tracing::warn!(limit = state.config.polish.total_per_day, "polish daily total reached");
+        return Err(ApiError::TooManyRequests("今日は「AI で整える」の利用が多いため、受け付けを止めています。明日またお試しください".into()));
     }
     sqlx::query("INSERT INTO ai_polish_runs (id, user_id, status) VALUES ($1, $2, 'running')")
         .bind(id)
@@ -472,11 +497,29 @@ pub async fn result(State(state): State<AppState>, AuthUser(me): AuthUser, Path(
 
 fn validate(input: &PolishInput) -> ApiResult<()> {
     let texts = [&input.title, &input.reason, &input.notes, &input.approval_tasks];
-    if texts.iter().any(|t| t.chars().count() > MAX_FIELD) {
-        return Err(ApiError::BadRequest(format!("{MAX_FIELD} 文字を超える欄があります")));
-    }
     if input.alternatives.len() > MAX_ALTERNATIVES {
         return Err(ApiError::BadRequest(format!("比較は {MAX_ALTERNATIVES} 件までです")));
+    }
+    // (値, 1 つの欄の上限)
+    let mut fields: Vec<(&str, usize)> = texts.iter().map(|t| (t.as_str(), MAX_FIELD)).collect();
+    fields.extend([&input.type_name, &input.product_name, &input.seller].into_iter().flatten().map(|t| (t.as_str(), MAX_SHORT)));
+    fields.extend(input.product_url.iter().map(|t| (t.as_str(), MAX_URL)));
+    fields.extend([&input.planned_date, &input.end_date].into_iter().flatten().map(|t| (t.as_str(), MAX_DATE)));
+    for a in &input.alternatives {
+        fields.push((&a.name, MAX_SHORT));
+        fields.extend(a.url.iter().map(|t| (t.as_str(), MAX_URL)));
+        fields.extend(a.notes.iter().map(|t| (t.as_str(), MAX_FIELD)));
+    }
+    let mut total = 0;
+    for (text, max) in fields {
+        let count = text.chars().count();
+        if count > max {
+            return Err(ApiError::BadRequest(format!("{max} 文字を超える欄があります")));
+        }
+        total += count;
+    }
+    if total > MAX_TOTAL {
+        return Err(ApiError::BadRequest(format!("入力の合計は {MAX_TOTAL} 文字までです")));
     }
     if texts.iter().all(|t| t.trim().is_empty())
         && input.product_name.as_deref().unwrap_or("").trim().is_empty()
@@ -844,6 +887,39 @@ mod tests {
         }
     }
 
+    fn filled(extra: Value) -> PolishInput {
+        let mut v = json!({ "kind": "purchase", "title": "掃除機を買いたい" });
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn validate_limits_every_field_and_the_total() {
+        assert!(validate(&filled(json!({}))).is_ok());
+        assert!(validate(&filled(json!({ "reason": "あ".repeat(MAX_FIELD), "seller": "店".repeat(MAX_SHORT) }))).is_ok());
+        for (key, max) in [
+            ("title", MAX_FIELD),
+            ("type_name", MAX_SHORT),
+            ("product_name", MAX_SHORT),
+            ("seller", MAX_SHORT),
+            ("product_url", MAX_URL),
+            ("planned_date", MAX_DATE),
+            ("end_date", MAX_DATE),
+        ] {
+            assert!(validate(&filled(json!({ key: "あ".repeat(max + 1) }))).is_err(), "{key}");
+        }
+        for alt in [
+            json!({ "name": "あ".repeat(MAX_SHORT + 1) }),
+            json!({ "name": "A", "url": "a".repeat(MAX_URL + 1) }),
+            json!({ "name": "A", "notes": "あ".repeat(MAX_FIELD + 1) }),
+        ] {
+            assert!(validate(&filled(json!({ "alternatives": [alt] }))).is_err());
+        }
+        // 1 つずつは上限の中でも、合計が大きすぎれば断る
+        let alts: Vec<Value> = (0..4).map(|_| json!({ "name": "A", "notes": "あ".repeat(MAX_FIELD) })).collect();
+        assert!(validate(&filled(json!({ "alternatives": alts }))).is_err());
+    }
+
     #[test]
     fn sanitize_keeps_only_safe_and_limited_values() {
         let p = sanitize(polished());
@@ -946,7 +1022,7 @@ mod tests {
 
     #[test]
     fn paid_plan_gets_the_larger_limit() {
-        let cfg = crate::config::PolishConfig { api_key: None, free_per_month: 10, paid_per_month: 100 };
+        let cfg = crate::config::PolishConfig { api_key: None, free_per_month: 10, paid_per_month: 100, total_per_day: 30 };
         assert_eq!(plan_limit(&cfg, "free"), 10);
         assert_eq!(plan_limit(&cfg, "paid"), 100);
         assert_eq!(plan_limit(&cfg, "unknown"), 10);

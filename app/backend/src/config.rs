@@ -28,6 +28,8 @@ pub struct PolishConfig {
     pub free_per_month: i64,
     /// 有料プランの人が 1 か月に使える回数
     pub paid_per_month: i64,
+    /// 全員の合計で 1 日に始められる回数。人ごとの回数と違い、失敗した回も数える (失敗しても費用がかかるため)
+    pub total_per_day: i64,
 }
 
 // API キーをログに出さない
@@ -37,6 +39,7 @@ impl std::fmt::Debug for PolishConfig {
             .field("enabled", &self.api_key.is_some())
             .field("free_per_month", &self.free_per_month)
             .field("paid_per_month", &self.paid_per_month)
+            .field("total_per_day", &self.total_per_day)
             .finish()
     }
 }
@@ -53,6 +56,7 @@ impl PolishConfig {
             api_key: non_empty("ANTHROPIC_API_KEY"),
             free_per_month: number("AI_POLISH_FREE_PER_MONTH", 10)?,
             paid_per_month: number("AI_POLISH_PAID_PER_MONTH", 100)?,
+            total_per_day: number("AI_POLISH_TOTAL_PER_DAY", 30)?,
         })
     }
 }
