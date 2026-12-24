@@ -57,7 +57,6 @@ export default function RequestForm({
   initial,
   initialKind = 'purchase',
   initialTypeId,
-  copy,
   members,
   selfId,
   currency,
@@ -69,8 +68,6 @@ export default function RequestForm({
   initialKind?: RequestKind;
   /** 新規作成時の種類 */
   initialTypeId?: string;
-  /** true なら initial は複製元 (保存すると新しい稟議になる。非表示の種類は選べない) */
-  copy?: boolean;
   members: Member[];
   selfId: string;
   currency: string;
@@ -86,8 +83,8 @@ export default function RequestForm({
   useEffect(() => {
     apiFetch<RequestType[]>('/request-types')
       .then((all) => {
-        // 非表示の種類は、編集中の稟議に付いているときだけ選べる (複製では選べない)
-        const list = all.filter((x) => !x.hidden || (!copy && x.id === r?.type_id));
+        // 非表示の種類は、編集中の稟議に付いているときだけ選べる
+        const list = all.filter((x) => !x.hidden || x.id === r?.type_id);
         setTypes(list);
         setTypeId((cur) => {
           if (cur && list.some((x) => x.id === cur)) return cur;
@@ -143,8 +140,8 @@ export default function RequestForm({
   const setAlt = (i: number, patch: Partial<AltDraft>) =>
     setAlts((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
-  // 「AI で整える」(README 8.9 節)。下書き (新規・複製を含む) のときだけ出す
-  const isDraft = !r || copy || r.status === 'draft';
+  // 「AI で整える」(README 8.9 節)。下書き (新規を含む) のときだけ出す
+  const isDraft = !r || r.status === 'draft';
   const nul = (v: string) => v.trim() || null;
   const collectForPolish = () => ({
     kind,
@@ -178,7 +175,7 @@ export default function RequestForm({
       setAlts(chosen.slice(0, 20).map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })));
     }
   };
-  const polish = usePolish(collectForPolish, copy ? null : (r?.id ?? null), copy ? null : (initial?.proposal ?? null));
+  const polish = usePolish(collectForPolish, r?.id ?? null, initial?.proposal ?? null);
   const showPolish = polish.quota !== null && isDraft;
   // AI が挙げた「書き足すと良いこと」を、欄の名前の横に出す (README 8.9 節)
   const hint = (field: PolishHintField, label: string) => <PolishHintIcon hints={polish.hints} fields={[field]} label={label} />;
@@ -195,7 +192,7 @@ export default function RequestForm({
 
   // 選んだ資料。保存のときに、稟議を保存してから送る
   const [files, setFiles] = useState<PickedFile[]>([]);
-  const attached = copy ? [] : (initial?.attachments.filter((a) => a.kind === 'evidence') ?? []);
+  const attached = initial?.attachments.filter((a) => a.kind === 'evidence') ?? [];
   const uploadFiles = async (requestId: string) => {
     for (const file of files) {
       try {
