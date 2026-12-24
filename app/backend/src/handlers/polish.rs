@@ -14,7 +14,7 @@ use std::{
 use anthropic::types::{
     beta::messages::{
         BetaAllowedCaller, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaStopReason,
-        BetaThinkingConfigAdaptive, BetaTool, BetaUserLocation, BetaWebSearchTool20260318,
+        BetaThinkingConfigAdaptive, BetaTool, BetaToolChoiceAuto, BetaUserLocation, BetaWebSearchTool20260318,
         BetaWebSearchToolResultBlockContent,
         MessageCreateParams,
     },
@@ -49,8 +49,9 @@ const MAX_PRICE: i64 = 1_000_000_000_000;
 const MAX_SEARCHES: i64 = 8;
 /// やりとりの回数の上限 (Web 検索の途中で一度止まったときに続けるため)
 const MAX_TURNS: usize = 6;
-/// 返答の長さの上限 (トークン)。考える分と、調べながら書く分も含む
-const MAX_TOKENS: i64 = 32_000;
+/// 返答の長さの上限 (トークン)。考える分も含む。ふつうは 1,500〜3,500 で済み、これを超えるのは
+/// 同じような文を書き続けて止まらなくなったときなので、早めに切ってやり直す
+const MAX_TOKENS: i64 = 12_000;
 /// ジョブを残す時間
 const JOB_TTL: Duration = Duration::from_secs(15 * 60);
 
@@ -97,8 +98,15 @@ pub struct AlternativeIn {
     pub notes: Option<String>,
 }
 
+/// すべての欄を必須にする。null にできる欄は、既定では省いてもよい形になり、調べた値も入力済みの値も省かれやすい
+fn require_all(schema: &mut schemars::Schema) {
+    let keys: Vec<String> = schema.get("properties").and_then(Value::as_object).map(|p| p.keys().cloned().collect()).unwrap_or_default();
+    schema.insert("required".into(), json!(keys));
+}
+
 /// Claude に返してもらう形 (ツール `submit_polish` の入力。strict で形を守らせる)
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(transform = require_all)]
 pub struct Polished {
     /// 整えたタイトル。40 文字まで。絵文字を使わない
     pub title: String,
@@ -153,6 +161,7 @@ pub enum HintField {
 }
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(transform = require_all)]
 pub struct SuggestedAlternative {
     /// 商品・行き先・やり方の名前
     pub name: String,
@@ -474,6 +483,8 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_tool(search)
         .add_tool(BetaTool::strict_for_type::<Polished>(TOOL_NAME).description("整えた結果を返す。最後に 1 回だけ呼ぶ"))
+        // 結果を続けて 2 回返さないよう、ツールは 1 つずつ呼ばせる
+        .tool_choice(BetaToolChoiceAuto::new().disable_parallel_tool_use(true))
         // 安全のための判定で断られたときは、サーバー側で別のモデルに切り替える
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
@@ -481,6 +492,7 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
     let mut reminded = false;
     let mut search_reminded = false;
     let mut shape_reminded = false;
+    let mut retried = false;
     // 検索の結果に出てきたページ (案の URL が実在するかを確かめる)
     let mut found = HashSet::new();
     for _ in 0..MAX_TURNS {
@@ -532,6 +544,11 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
                     .add_message(BetaMessageParam::user("結果を submit_polish で返してください。"));
             }
             Some(BetaStopReason::Refusal) => anyhow::bail!("AI がこの内容を扱えませんでした"),
+            // 書き続けて止まらなくなった。途中までの返答は使わず、同じ内容で 1 回だけやり直す
+            Some(BetaStopReason::MaxTokens) if !retried => {
+                retried = true;
+                tracing::warn!(output_tokens = reply.usage.output_tokens, "polish reply was cut off, retrying");
+            }
             Some(BetaStopReason::MaxTokens) => anyhow::bail!("AI の返答が長すぎて途中で切れました"),
             other => anyhow::bail!("AI から結果を受け取れませんでした ({other:?})"),
         }
@@ -572,6 +589,12 @@ fn url_key(u: &str) -> Option<String> {
 fn keep_verified(mut p: Polished, input: &PolishInput, draft: &str, found: &HashSet<String>) -> Polished {
     let known = |u: &str| draft.contains(u) || url_key(u).is_some_and(|k| found.contains(&k));
     p.product_url = p.product_url.filter(|u| known(u));
+    // 申請者が入れた値は、AI が返してこなくても消さない
+    let given = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    p.product_name = p.product_name.or_else(|| given(&input.product_name));
+    p.seller = p.seller.or_else(|| given(&input.seller));
+    p.price = p.price.or(input.price);
+    p.product_url = p.product_url.or_else(|| given(&input.product_url));
     p.sources.retain(|s| known(&s.url));
     if input.price.is_none() && p.product_url.is_none() && p.sources.is_empty() {
         p.price = None;
@@ -583,6 +606,8 @@ fn keep_verified(mut p: Polished, input: &PolishInput, draft: &str, found: &Hash
                 if b.price.is_none() && a.url.is_none() {
                     a.price = None;
                 }
+                a.price = a.price.or(b.price);
+                a.url = a.url.take().or_else(|| given(&b.url));
                 true
             }
             None => a.url.is_some(),
@@ -706,6 +731,23 @@ mod tests {
         // 途中で切れた文字列は読めない
         v["alternatives"] = json!("[{\"name\":\"A\"");
         assert!(read_result(v).is_none());
+    }
+
+    #[test]
+    fn every_field_is_required_in_the_schema() {
+        let v = serde_json::to_value(schemars::schema_for!(Polished)).unwrap();
+        assert_eq!(v["required"].as_array().unwrap().len(), v["properties"].as_object().unwrap().len());
+        assert_eq!(v["$defs"]["SuggestedAlternative"]["required"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn omitted_values_fall_back_to_the_applicants() {
+        let mut p = sanitize(polished());
+        p.seller = None;
+        let i = input(json!({ "kind": "purchase", "product_name": "掃除機", "seller": "店", "price": 5000, "alternatives": [{ "name": "C", "price": 700 }] }));
+        let p = keep_verified(p, &i, "", &HashSet::new());
+        assert_eq!((p.product_name.as_deref(), p.seller.as_deref(), p.price), (Some("掃除機"), Some("店"), Some(5000)));
+        assert_eq!(p.alternatives[0].price, Some(700));
     }
 
     #[test]
