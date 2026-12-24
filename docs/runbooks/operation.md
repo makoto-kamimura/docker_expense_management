@@ -138,6 +138,7 @@ docker compose logs -f web      # Web のみ
 | `ANTHROPIC_API_KEY` | (なし) | 下書きの「AI で整える」に使う Claude の API キー。なければボタンを出さない |
 | `AI_POLISH_FREE_PER_MONTH` | `10` | 「AI で整える」の無料プランの月の回数 (人ごと) |
 | `AI_POLISH_PAID_PER_MONTH` | `100` | 「AI で整える」の有料プランの月の回数 (人ごと) |
+| `AI_POLISH_TOTAL_PER_DAY` | `30` | 「AI で整える」のサーバー全体の 1 日の回数 (日本時間。失敗した回も数える) |
 | `VAPID_SUBJECT` | `mailto:admin@example.com` | VAPID の連絡先 (`mailto:` か `https:`)。プッシュサービスが送信元に連絡するときに使う。本番では運用者の連絡先にする |
 
 ## 6. デプロイ (本番想定)

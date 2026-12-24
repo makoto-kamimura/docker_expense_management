@@ -58,6 +58,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_POLISH_FREE_PER_MONTH: ${AI_POLISH_FREE_PER_MONTH:-10}
       AI_POLISH_PAID_PER_MONTH: ${AI_POLISH_PAID_PER_MONTH:-100}
+      AI_POLISH_TOTAL_PER_DAY: ${AI_POLISH_TOTAL_PER_DAY:-30}
     volumes:
       - backend_uploads:/data/uploads
     ports:
