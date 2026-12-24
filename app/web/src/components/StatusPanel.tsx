@@ -5,7 +5,6 @@ import { requestActionAction } from '@/lib/actions';
 import { money } from '@/lib/format';
 import { KIND_TEXT, actorOf, type RequestDetail } from '@/lib/types';
 import ConfirmButton from './ConfirmButton';
-import ExportMarkdown from './ExportMarkdown';
 import Markdown from './Markdown';
 import ProposalDialog from './ProposalDialog';
 import Octicon, { type IconName } from './Octicon';
@@ -15,7 +14,7 @@ type Action = 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen';
 /**
  * 詳細画面下部の「次にやること」パネル。状態とログインユーザーの権限 (API の permissions) で内容が変わる。
  */
-export default function StatusPanel({ detail, meId, typeName }: { detail: RequestDetail; meId: string; typeName: string }) {
+export default function StatusPanel({ detail, meId }: { detail: RequestDetail; meId: string }) {
   const { request: r, permissions: p, reviewers } = detail;
   const [comment, setComment] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +86,6 @@ export default function StatusPanel({ detail, meId, typeName }: { detail: Reques
         )}
         <div className="actions">
           {p.can_edit && <Link className="btn" href={`/requests/${r.id}/edit`}>編集</Link>}
-          <ExportMarkdown detail={detail} typeName={typeName} />
           {p.can_submit && (
             <button
               className="btn-primary"
