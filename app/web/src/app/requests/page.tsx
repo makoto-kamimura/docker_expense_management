@@ -142,8 +142,8 @@ function RequestRow({ r }: { r: RequestListItem }) {
       <div className="req-main">
         <Link href={`/requests/${r.id}`} className="req-title">{r.title}</Link>
         {r.has_proposal && (
-          <span className="req-proposal" title="AI の提案があります（編集画面で見られます）">
-            <Octicon name="bulb" size={14} /> AI の提案
+          <span className="req-proposal" role="img" aria-label="AI の提案があります" title="AI の提案があります（編集画面で見られます）">
+            <Octicon name="bulb" size={14} />
           </span>
         )}
         <div className="req-meta">

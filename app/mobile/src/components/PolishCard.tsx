@@ -154,9 +154,8 @@ export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; 
         accessibilityRole="button"
         accessibilityLabel={`${label}に書き足すと良いこと（${mine.length} 件）`}
         hitSlop={8}
-        style={{ borderWidth: 1, borderColor: C.attentionBorderMuted, backgroundColor: C.attentionSubtle, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 }}
       >
-        <Text style={{ color: C.yellow, fontSize: 11, fontWeight: '600' }}>ヒント{mine.length > 1 ? ` ${mine.length}` : ''}</Text>
+        <Text style={{ fontSize: 14 }}>💡</Text>
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: '#0006', justifyContent: 'center', padding: 24 }}>
@@ -168,7 +167,7 @@ export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; 
             {mine.map((h, i) => (
               <Text key={i} style={{ color: C.fg, fontSize: 14, lineHeight: 21 }}>・{h.text}</Text>
             ))}
-            <Text style={[s.muted, { fontSize: 11 }]}>AI の指摘です。次に「AI で整える」を押すまで出ます。</Text>
+            <Text style={[s.muted, { fontSize: 11 }]}>AI の指摘です。レビューを依頼すると消えます。</Text>
             <Button title="閉じる" size="sm" onPress={() => setOpen(false)} />
           </Pressable>
         </Pressable>
@@ -346,7 +345,7 @@ export function PolishReview({
         {after.missing.length > 0 && (
           <View style={{ gap: 4 }}>
             <Text style={[s.muted, { fontSize: 12, fontWeight: '600' }]}>
-              書き足すと良いこと（レビュアーが聞きそうなこと。入力欄の名前の横の「ヒント」からも見られます）
+              書き足すと良いこと（レビュアーが聞きそうなこと。入力欄の名前の横の 💡 からも見られます）
             </Text>
             {after.missing.map((m, i) => (
               <Text key={i} style={{ color: C.fg }}>
