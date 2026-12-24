@@ -5,6 +5,8 @@ import { TimerBadge, TimerBar, TimerControls, usePresentTimer } from './present-
 /** 投影時のスライドの基準サイズ (この大きさで作って画面に合わせて拡大する) */
 const SLIDE_W = 1280;
 const SLIDE_H = 720;
+/** 「録音」が押せない理由 */
+const RECORD_NOTE = '準備中。使うには OpenAI の API キーの設定が必要です';
 
 /**
  * 子要素を 1 枚ずつのスライドとして表示する。
@@ -146,6 +148,10 @@ export default function SlideDeck({ titles, autoPresent = false, children }: { t
             <TimerBadge t={timer} />
             <button type="button" onClick={timer.toggle}>{timer.running ? '一時停止' : '再開'}</button>
             <button type="button" onClick={() => timer.reset()}>リセット</button>
+            {/* 録音と文字起こしは設計中 (docs/design/plan-voice-transcript.md)。OpenAI の API キーを設定できるようになるまで押せない */}
+            <span title={RECORD_NOTE}>
+              <button type="button" disabled aria-label={`録音 (${RECORD_NOTE})`}>録音</button>
+            </span>
             <span className="present-page">{index + 1} / {slides.length}</span>
             <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="前のスライド">←</button>
             <button type="button" onClick={() => go(index + 1)} disabled={index === last} aria-label="次のスライド">→</button>
