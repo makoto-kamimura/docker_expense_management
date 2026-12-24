@@ -139,6 +139,10 @@ docker compose logs -f web      # Web のみ
 | `AI_POLISH_FREE_PER_MONTH` | `10` | 「AI で整える」の無料プランの月の回数 (人ごと) |
 | `AI_POLISH_PAID_PER_MONTH` | `100` | 「AI で整える」の有料プランの月の回数 (人ごと) |
 | `AI_POLISH_TOTAL_PER_DAY` | `30` | 「AI で整える」のサーバー全体の 1 日の回数 (日本時間。失敗した回も数える) |
+| `OPENAI_API_KEY` | (なし) | 話し合いの録音の文字起こしに使う OpenAI の API キー。なければ「録音」のボタンは押せない |
+| `TRANSCRIBE_MODEL` | `gpt-transcribe` | 文字起こしのモデル |
+| `TRANSCRIBE_PER_MONTH` | `10` | 文字起こしの 1 人の月の回数 (うまくいった回だけ数える) |
+| `TRANSCRIBE_TOTAL_PER_DAY` | `10` | 文字起こしのサーバー全体の 1 日の回数 (日本時間。失敗した回も数える) |
 | `VAPID_SUBJECT` | `mailto:admin@example.com` | VAPID の連絡先 (`mailto:` か `https:`)。プッシュサービスが送信元に連絡するときに使う。本番では運用者の連絡先にする |
 
 ## 6. デプロイ (本番想定)

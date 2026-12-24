@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import type { PolishQuota, RequestDetail } from './types';
+import type { PolishQuota, RequestDetail, Transcript, VoiceStatus } from './types';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:8080';
 
@@ -76,5 +76,23 @@ export async function polishQuota(): Promise<PolishQuota | null> {
     return s.enabled && s.allowed && s.quota ? s.quota : null;
   } catch {
     return null;
+  }
+}
+
+/** 話し合いを録音できるか (README 12.1 節)。聞けないときは null (「録音」は押せない) */
+export async function voiceStatus(): Promise<VoiceStatus | null> {
+  try {
+    return await apiFetch<VoiceStatus>('/ai/transcripts');
+  } catch {
+    return null;
+  }
+}
+
+/** 自分の、まだコメントに残していない文字起こし */
+export async function myTranscripts(requestId: string): Promise<Transcript[]> {
+  try {
+    return await apiFetch<Transcript[]>(`/requests/${encodeURIComponent(requestId)}/transcripts`);
+  } catch {
+    return [];
   }
 }

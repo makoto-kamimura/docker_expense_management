@@ -18,6 +18,8 @@ pub struct Config {
     pub mcp: McpConfig,
     /// 下書きの「AI で整える」(README の 8.9 節・19.9 節)
     pub polish: PolishConfig,
+    /// 話し合いの録音の文字起こし (README の 12.1 節・19.10 節)
+    pub transcribe: TranscribeConfig,
     /// ほかのオリジンのブラウザから API を呼ぶことを許すオリジン。空なら許さない
     pub cors_allowed_origins: Vec<String>,
 }
@@ -48,17 +50,57 @@ impl std::fmt::Debug for PolishConfig {
 
 impl PolishConfig {
     fn from_env() -> anyhow::Result<Self> {
-        let number = |name: &str, default: i64| -> anyhow::Result<i64> {
-            match non_empty(name) {
-                None => Ok(default),
-                Some(v) => v.parse().map_err(|_| anyhow::anyhow!("{name} は数で指定してください: {v}")),
-            }
-        };
         Ok(Self {
             api_key: non_empty("ANTHROPIC_API_KEY"),
             free_per_month: number("AI_POLISH_FREE_PER_MONTH", 10)?,
             paid_per_month: number("AI_POLISH_PAID_PER_MONTH", 100)?,
             total_per_day: number("AI_POLISH_TOTAL_PER_DAY", 30)?,
+        })
+    }
+}
+
+/// 数の環境変数。空なら既定
+fn number(name: &str, default: i64) -> anyhow::Result<i64> {
+    match non_empty(name) {
+        None => Ok(default),
+        Some(v) => v.parse().map_err(|_| anyhow::anyhow!("{name} は数で指定してください: {v}")),
+    }
+}
+
+/// 録音の文字起こしの設定。`OPENAI_API_KEY` がなければ使えない (「録音」のボタンは押せない)
+#[derive(Clone)]
+pub struct TranscribeConfig {
+    pub api_key: Option<String>,
+    /// 送り先。試験で偽のサーバーに向けるときのほかは変えない
+    pub base_url: String,
+    pub model: String,
+    /// 1 人が 1 か月に使える回数 (うまくいった回だけ数える)
+    pub per_month: i64,
+    /// 全員の合計で 1 日に始められる回数 (失敗した回も数える)
+    pub total_per_day: i64,
+}
+
+// API キーをログに出さない
+impl std::fmt::Debug for TranscribeConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TranscribeConfig")
+            .field("enabled", &self.api_key.is_some())
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field("per_month", &self.per_month)
+            .field("total_per_day", &self.total_per_day)
+            .finish()
+    }
+}
+
+impl TranscribeConfig {
+    fn from_env() -> anyhow::Result<Self> {
+        Ok(Self {
+            api_key: non_empty("OPENAI_API_KEY"),
+            base_url: non_empty("OPENAI_BASE_URL").unwrap_or_else(|| "https://api.openai.com/v1".into()),
+            model: non_empty("TRANSCRIBE_MODEL").unwrap_or_else(|| "gpt-transcribe".into()),
+            per_month: number("TRANSCRIBE_PER_MONTH", 10)?,
+            total_per_day: number("TRANSCRIBE_TOTAL_PER_DAY", 10)?,
         })
     }
 }
@@ -224,6 +266,7 @@ impl Config {
             ),
             mcp: McpConfig::from_env()?,
             polish: PolishConfig::from_env()?,
+            transcribe: TranscribeConfig::from_env()?,
             cors_allowed_origins: list_var("CORS_ALLOWED_ORIGINS", ""),
         })
     }

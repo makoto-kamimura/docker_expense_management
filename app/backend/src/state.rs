@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::{config::Config, mcp::oauth::OAuthVerifier, oidc::OidcClient, push::Vapid};
+use crate::{config::Config, handlers::transcripts::{SharedTranscriber, Transcriber}, mcp::oauth::OAuthVerifier, oidc::OidcClient, push::Vapid};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -19,6 +19,8 @@ pub struct AppState {
     pub mcp_oauth: Option<Arc<OAuthVerifier>>,
     /// 「AI で整える」で使う Claude の API のクライアント。ANTHROPIC_API_KEY がなければ None
     pub claude: Option<anthropic::Client>,
+    /// 録音の文字起こしで使う OpenAI の API。OPENAI_API_KEY がなければ None
+    pub transcriber: SharedTranscriber,
     /// 変わった稟議の ID (crate::live が DB の知らせを流し、開いている画面への SSE が受け取る)
     pub changes: broadcast::Sender<Uuid>,
 }
@@ -49,6 +51,8 @@ impl AppState {
             None => None,
         };
 
-        Ok(Self { db, config, vapid: None, oidc, mcp_oauth, claude, changes })
+        let transcriber = Transcriber::new(&config.transcribe)?.map(Arc::new);
+
+        Ok(Self { db, config, vapid: None, oidc, mcp_oauth, claude, transcriber, changes })
     }
 }

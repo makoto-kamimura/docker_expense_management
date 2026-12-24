@@ -61,6 +61,11 @@ services:
       AI_POLISH_FREE_PER_MONTH: ${AI_POLISH_FREE_PER_MONTH:-10}
       AI_POLISH_PAID_PER_MONTH: ${AI_POLISH_PAID_PER_MONTH:-100}
       AI_POLISH_TOTAL_PER_DAY: ${AI_POLISH_TOTAL_PER_DAY:-30}
+      # 話し合いの録音の文字起こし (任意)。OpenAI の API キーがなければ「録音」のボタンは押せない
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-gpt-transcribe}
+      TRANSCRIBE_PER_MONTH: ${TRANSCRIBE_PER_MONTH:-10}
+      TRANSCRIBE_TOTAL_PER_DAY: ${TRANSCRIBE_TOTAL_PER_DAY:-10}
     volumes:
       - backend_uploads:/data/uploads
     ports:

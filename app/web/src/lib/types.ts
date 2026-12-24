@@ -186,7 +186,7 @@ export interface Attachment {
 }
 
 export type TimelineEntry =
-  /** via: 書いた経路。AI アシスタント (MCP) から書いたものは 'mcp'、画面からは null */
+  /** via: 書いた経路。AI アシスタント (MCP) から書いたものは 'mcp'、録音の文字起こしは 'voice'、画面からは null */
   | { type: 'comment'; id: string; user: UserRef | null; body: string; via?: string | null; created_at: string }
   | {
       type: 'event';
@@ -865,3 +865,22 @@ export type PolishJob =
   | { status: 'running' }
   | { status: 'done'; result: Polished; quota?: PolishQuota }
   | { status: 'error'; error: string; quota?: PolishQuota };
+
+/** 話し合いの録音と文字起こしを使えるか (README 12.1 節) */
+export interface VoiceStatus {
+  /** サーバーに OpenAI の API キーがある */
+  enabled: boolean;
+  allowed: boolean;
+  quota: { limit: number; used: number; remaining: number; resets_at: string } | null;
+  max_seconds: number;
+}
+
+/** コメントに残す前の文字起こし。録音した本人だけが読める */
+export interface Transcript {
+  id: string;
+  status: 'running' | 'done' | 'failed';
+  seconds: number;
+  body: string | null;
+  error: string | null;
+  created_at: string;
+}

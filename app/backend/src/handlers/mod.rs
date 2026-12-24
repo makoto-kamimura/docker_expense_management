@@ -8,6 +8,7 @@ pub mod labels;
 pub mod link_previews;
 pub mod notifications;
 pub mod sso;
+pub mod transcripts;
 pub mod mcp;
 pub mod ocr;
 pub mod polish;
