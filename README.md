@@ -250,7 +250,7 @@ GitHub の Pull Request の考え方を、家庭内の高額な購入の判断�
 | 変更履歴 | `/requests/[id]/history` | 詳細の「履歴」タブ |
 | 稟議の編集 | `/requests/[id]/edit` | |
 | 完了にする | `/requests/[id]/purchase` | |
-| まとめ資料 | `/requests/[id]/summary` | スライド・投影モード・印刷 |
+| まとめ資料 | `/requests/[id]/summary` | スライド・投影モード・印刷・話し合いの録音と文字起こし（[12.1節](#121-話し合いの録音と文字起こし)） |
 | ダッシュボード | `/dashboard` | 分岐のグラフと、状態ごとの件数の流れの図・自分の家事の実績・ラベル別の支出 |
 | 通知 | `/notifications` | 自分宛ての通知の一覧と、この端末で通知（Web Push）を受け取るかの切り替え |
 | マイページ | `/chores` | 今日の家事・実績。`?period=day\|week\|month`。ログイン後の最初の画面 |
@@ -680,8 +680,22 @@ stateDiagram-v2
 - Web は、詳細のサイドバーの「スライドで見る」を押すと、そのまま全画面の 16:9 の投影になる（[D57](#23-決定事項)）。投影を終えるとまとめ資料の画面に残り、「投影」での再開・一覧表示・印刷ができる。全画面にできない環境では、ページ全体を覆う表示にする。
 - 持ち時間タイマー（5 / 10 / 15 / 20 / 30分。初期値15分）を表示する。残り2分で黄色、時間を過ぎると赤く点滅して超過時間を数える。
 - キーボード：`F` 投影の開始と終了、`Esc` 終了、`T` タイマーの一時停止と再開、`Space` `→` `←` `Home` `End` でスライドの移動。
-- 投影中の操作バーに「録音」のボタンを出す。録音と文字起こしは設計中（[設計](docs/design/plan-voice-transcript.md)）で、今は押せない。使うには OpenAI の API キーの設定を必須にする（[D59](#23-決定事項)）。
 - 印刷すると A4 横の PDF にできる。
+
+### 12.1 話し合いの録音と文字起こし
+
+Web で投影しながら話した内容を録音し、文字にして稟議のコメントに残す（[D59](#23-決定事項)・[D60](#23-決定事項)）。
+
+1. 投影中の操作バーの「録音」を押す。毎回、この場の全員の了解を得ることと、音声を外部の会社（OpenAI）に送ることを確かめてから始める。自動では始めない。
+2. 録音中は赤い印と経過時間を出す。投影を終えるか「録音を止める」を押すと止まる。上限は 45 分か 9.5MB の早い方で、近づいたら知らせる。
+3. 投影を終えると、まとめ資料の画面のスライドの上に「文字にする / 捨てる」が出る。「文字にする」を押すまで、音声はブラウザの中にだけある。送れなかったときは、録音を持ったまま送り直せる。送る前に画面を閉じたりリンクで移ったりするときは確かめる（ブラウザの「戻る」では確かめられず、録音は消える）。
+4. できた文字を本人が直し、「コメントに残す」を押すとコメントになる。それまでは録音した本人だけが見られる。残さないまま 7 日たったものは消す。
+
+- コメントには「録音から」の印を付ける。長くなるので、Web のやり取りでは畳んで出す。スライドの「最近のコメント」には出さない。通知はふつうのコメントと同じ。
+- 「録音」のボタンは常に出し、使えないときは押せない状態にして理由を示す。サーバーに OpenAI の API キー（`OPENAI_API_KEY`）が設定されていることを必須にし、ほかに、デモ用のアカウント・下書き（やり取りの欄がないため）・録音できないブラウザ・回数を使い切ったとき・前の録音が残っているときも押せない。
+- 回数は 1 人 1 か月 10 回（うまくいった回だけ数える。`TRANSCRIBE_PER_MONTH`）、サーバー全体で 1 日 10 回（失敗した回も数える。`TRANSCRIBE_TOTAL_PER_DAY`）まで。区切りは日本時間。
+- 話した人の区別・要約・音声の保存はしない。モバイルアプリには投影モードがないので、録音はない（印は出す）。
+- 実装は[19.10節](#1910-録音の文字起こし)。
 
 ## 13. ダッシュボード
 
@@ -1104,6 +1118,18 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 - **月の回数**：人のプランは `users.ai_plan`（free / paid、既定 free）、実行は `ai_polish_runs` に 1 回 1 行で残す。押したとき、人ごとのロック（`pg_advisory_xact_lock`）の中で今月（日本時間の 1 日 0 時から）の `running` と `done` の行を数え、プランの上限に届いていれば 429、届いていなければ `running` の行を入れる（同時に押しても上限を超えない）。終わったら `done`（かかった秒数・検索の回数・トークン数を添える）か `failed` にし、`failed` は数えない。続けて全体のロックを取り、今日（日本時間）の行を状態にかかわらず数え、`AI_POLISH_TOTAL_PER_DAY` に届いていれば 429 にする。API の起動時に残っている `running` は、止まったものとして `failed` にする。
 - **環境変数**：`ANTHROPIC_API_KEY`（なければ使わない。`GET /ai/polish` が `enabled: false` を返し、画面は欄を出さない）・`AI_POLISH_FREE_PER_MONTH`（既定 10）・`AI_POLISH_PAID_PER_MONTH`（既定 100）・`AI_POLISH_TOTAL_PER_DAY`（既定 30。サーバー全体の 1 日の回数）（`platform/.env.example`）。
 
+### 19.10 録音の文字起こし
+
+- **録音**：ブラウザの `getUserMedia` と `MediaRecorder`（`app/web/src/app/requests/[id]/summary/use-recorder.ts`）。WebM（Opus）、使えなければ MP4。24kbps・モノラルを頼み、大きさは実際の量で数える。止まったら必ずマイクを放す。マイクの許可を待つ間に全画面が解除されても、投影は続ける。
+- **受け取り**：`app/backend/src/handlers/transcripts.rs`。サーバーアクションを通して API に送る。形式は中身の先頭で WebM か MP4 だと確かめる。長さはブラウザの申告で、3 秒から 45 分（ずれの分として 1 分まで許す）。同時に扱うのは 1 人 1 つ・全体で 2 つ。音声はメモリにだけ持ち、ディスクにも DB にも書かない。
+- **呼び方**：OpenAI の `POST /v1/audio/transcriptions`。モデルは `gpt-transcribe`。送るのは、音声・言語（日本語）・固有名詞の手がかり（稟議のタイトル・商品名・購入先）だけで、メンバーとグループの名前は送らない。5 分で待つのをやめる。費用が重ならないよう、自動ではやり直さない。
+- **ジョブ**：受け付けて ID を返し、API の中のタスクで動かす。画面は 2.5 秒ごとに結果を見に行く。状態は DB に持つので、画面を閉じてもあとで見られる。API の起動時に残っている `running` は失敗にする。
+- **コメントに残す**：コメントを書くのと文字起こしを消すのを同じトランザクションで行うので、2 回押しても 1 件になる。
+- **回数**：「AI で整える」と同じく、人ごと → 全体の順にロックを取って数える。
+- **ログ**：利用者の ID の先頭 8 文字・実行の ID・秒数・大きさ・エラーの種類だけを残す。会話の文字、OpenAI の応答の本文、API キーは残さない。
+- **環境変数**：`OPENAI_API_KEY`（なければ使えない）・`TRANSCRIBE_MODEL`・`TRANSCRIBE_PER_MONTH`・`TRANSCRIBE_TOTAL_PER_DAY`（`platform/.env.example`）。`OPENAI_BASE_URL` は試験で送り先を変えるときだけ使う。
+- **前段のプロキシ**：本文を 12MB 以上受け取り、`Permissions-Policy` で `microphone` を禁じないこと。
+
 ## 20. データモデル
 
 スキーマの正は `app/backend/src/migrate.rs`。主キーはすべて UUID（`gen_random_uuid()`）。
@@ -1119,7 +1145,7 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 | `request_reviewers` | 稟議のレビュアーと判定 | `(request_id, user_id)`・`decision`（pending / approved / rejected。型に残る changes_requested は使わない）・`decided_at` |
 | `alternative_products` | 比較する商品 | `request_id`・`position`・`name`・`price`・`url`・`notes` |
 | `attachments` | 資料・レシート | `request_id`・`kind`（evidence / receipt）・`file_name`・`content_type`・`byte_size`・`storage_key`・`uploaded_by` |
-| `comments` | コメント | `request_id`・`user_id`・`body`・`via`（AI アシスタントから書いたものは `mcp`、画面からは NULL） |
+| `comments` | コメント | `request_id`・`user_id`・`body`・`via`（AI アシスタントから書いたものは `mcp`、録音の文字起こしは `voice`、画面からは NULL） |
 | `activities` | アクティビティ | `request_id`・`user_id`・`action`・`metadata`（jsonb。編集の差分 `changes`、申請時点の家事の実績 `chores`、AI アシスタントからの操作の `via: "mcp"` など） |
 | `request_types` | 稟議の種類 | `family_id`・`name`（グループ内で大文字小文字を区別せず一意）・`icon`（以前のアイコン。使わず、起動時に空にする）・`base`（型）・`position`・`hidden`。稟議は `purchase_requests.type_id` で参照し、`kind` には種類の型を入れる |
 | `labels` | ラベル | `family_id`・`name`（グループ内で大文字小文字を区別せず一意）・`color`・`description` |
@@ -1135,6 +1161,8 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 | `mcp_tokens` | AI 連携トークン | `user_id`・`name`・`token_hash`（SHA-256。一意）・`permission`（read / read_write）・`expires_at`・`last_used_at`・`revoked_at`（取り消した日時。行は残す） |
 | `ai_polish_runs` | 「AI で整える」の実行の記録（月の回数を数える） | `id`（ジョブの ID）・`user_id`・`status`（running / done / failed）・`seconds`・`searches`・`input_tokens`・`output_tokens`・`created_at`・`finished_at`。稟議の内容は持たない |
 | `ai_proposals` | 「AI で整える」の案（レビューを依頼するまで残す） | `id`（ジョブの ID）・`user_id`・`request_id`（下書きを保存するまで NULL。稟議を消すと一緒に消える）・`result`（案の JSON。できあがるまで NULL）・`created_at` |
+| `transcript_runs` | 録音の文字起こしの実行の記録（回数を数える） | `id`・`user_id`・`status`（running / done / failed）・`seconds`・`bytes`・`created_at`・`finished_at`。会話の内容は持たない |
+| `transcripts` | コメントに残す前の文字起こし（本人だけが読める） | `id`（実行の ID）・`request_id`・`body`（できあがるまで NULL）・`error`（画面に出す文）・`created_at`。コメントに残すか捨てたら消し、7 日で消す |
 | `mcp_call_logs` | AI からの操作の記録 | `user_id`・`principal_kind`（token / oauth）・`token_id`・`oauth_client_id`・`tool`・`ok`・`error_code`・`target_ids`（jsonb）・`duration_ms`。引数と結果の本文は持たない。90 日で消す |
 | `mcp_idempotency_keys` | 書く操作のべき等のキー | `(user_id, tool, request_id)`（`request_id` は `idempotency_key` の値）・`result`（jsonb）。24 時間で消す |
 | `legacy_*` | 旧経費精算アプリのテーブル | 移行したあとの退避先。不要になったら手動で削除してよい |
@@ -1200,6 +1228,11 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 | GET | `/ai/polish` | 「AI で整える」が使えるかと今月の回数（`{enabled, allowed, quota}`。`quota` は `{plan, limit, used, remaining, resets_at}` で、使えないときは null。[8.9節](#89-ai-で整える)） |
 | POST | `/ai/polish` | 入力中の内容（種類の型・種類の名前・タイトル・理由・メモ・承認したらしてほしいこと・商品・購入先・金額・URL・日付・比較）を渡して整える処理を始める。保存済みの下書きなら `request_id` を添えると、案をその下書きに残す（自分の下書きでなければ 404）。`{job_id}` を返す。今月の回数を使い切った・サーバー全体の今日の回数に届いた・実行中なら 429 |
 | GET | `/ai/polish/:id` | 結果（`{status: "running"}`・`{status: "done", result, quota}`・`{status: "error", error, quota}`。終わったものには今月の回数が付く。作った人だけ） |
+| GET | `/ai/transcripts` | 録音の文字起こしが使えるかと今月の回数（`{enabled, allowed, quota, max_seconds}`。[12.1節](#121-話し合いの録音と文字起こし)） |
+| GET | `/requests/:id/transcripts` | 自分の、まだコメントに残していない文字起こし（`{id, status, seconds, body, error, created_at}` の一覧） |
+| POST | `/requests/:id/transcripts?seconds=` | 録音（multipart。WebM / MP4、10MB まで）を渡して文字起こしを始める。`{id}` を返す。回数を使い切った・実行中・混み合っているときは 429、下書きは 409、API キーがなければ 404 |
+| POST | `/transcripts/:id/comment` | 直した文（`{"body": "..."}`）をコメントに残し、文字起こしを消す（録音した人だけ） |
+| DELETE | `/transcripts/:id` | 文字起こしを捨てる（録音した人だけ） |
 
 ### 21.4 ラベル
 
@@ -1279,6 +1312,7 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 | ラベル | 1グループ 50件、1稟議 20件、名前30文字、説明100文字 |
 | 家事 | 1グループ 100件、説明200文字、見本画像 1家事 10枚 |
 | AI で整える | 1人 1か月 10回（有料プランは 100回）、うまくいった回だけ数える。同時に 1 つ。1 回に Web 検索 8 回まで。サーバー全体で 1 日 30回（失敗した回も数える）。渡せる文字は、文章の欄 20,000文字・名前と購入先 1,000文字・URL 2,000文字、合計 60,000文字 |
+| 録音の文字起こし | 1 回 45 分・10MB まで。1人 1か月 10回（うまくいった回だけ数える）、同時に 1 つ。サーバー全体で 1 日 10回（失敗した回も数える）、同時に 2 つ |
 | AI との連携（MCP） | 本文 1 MiB、1人 1分 60回・1日 1,000回（書く操作は 1分 20回）、AI 連携トークン 1人 10個（期限は最長 365 日）。ツールから作る稟議はタイトル 100 文字・理由とメモ 4,000 文字・比較 5 件・ラベルとレビュアー 10 件まで |
 
 ### 22.2 セキュリティ
@@ -1292,7 +1326,8 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 - ブラウザから API を直接呼べるオリジン（CORS）は `CORS_ALLOWED_ORIGINS` に書いたものだけ。既定は空（Web は Next.js のサーバーから、モバイルアプリはブラウザを通さずに呼ぶので、ふだんは要らない）。
 - AI との連携（MCP）は既定でオフ。利用者が自分でオンにし、AI 連携トークンは平文を保存しない。AI からは申請・承認・マージなどの決定をできず、ツールの結果の文字を指示として扱わないよう AI に伝える（[18.2節](#182-mcp-の認証)・[19.8節](#198-mcp-サーバー)）。
 - 「AI で整える」は、押した人の入力中の内容だけを Anthropic に送る。案は下書きと同じく本人だけに見せ、レビューを依頼したら消す。デモ用のアカウントでは使えず、回数に上限を付ける。稟議の内容を指示として扱わないよう AI に伝え、返ってきた URL は http / https だけを通す（[19.9節](#199-ai-で整える)）。
-- レート制限（MCP と AI で整えるを除く）・CSRF 対策・パスワードの再設定は Phase 3 で行う。
+- 録音の文字起こしは、本人が「文字にする」を押した音声だけを OpenAI に送る。音声は保存せず、文字はコメントに残すまで録音した本人だけに見せる。デモ用のアカウントでは使えず、回数に上限を付ける。API キーはサーバーの環境変数にだけ置き、画面・DB・ログに出さない（[19.10節](#1910-録音の文字起こし)）。
+- レート制限（MCP・AI で整える・録音の文字起こしを除く）・CSRF 対策・パスワードの再設定は Phase 3 で行う。
 
 ### 22.3 運用
 
@@ -1368,6 +1403,7 @@ MCP（`POST /mcp`。公開 URL は `<公開URL>/api/mcp`）は、ログインの
 | D57 | Web の稟議の見出しの右上にあった「編集」「まとめ資料」のボタンをなくす。編集は「次にやること」から、まとめ資料はサイドバーの「スライドで見る」から開き、「スライドで見る」は押すとすぐ全画面の投影にする（[第12章](#12-まとめ資料)） |
 | D58 | 稟議の複製をなくす（Web・モバイルのボタンと、`/requests/new?copy=`）。使わないため |
 | D59 | 話し合いの録音と文字起こしには、外部の有料の API（OpenAI）を使う。「録音」のボタンは常に出し、API キーが設定されるまでは押せない状態にする（機能があることと、使うのに要るものがわかるようにするため）。[第12章](#12-まとめ資料) |
+| D60 | 録音の文字起こしは OpenAI の `gpt-transcribe` で行い、API キーはサーバーの環境変数で渡す（アプリの画面では入力させない。キーが DB と画面を通らないようにするため）。録音は毎回、全員の了解を確かめてから始め、音声は保存しない。文字は本人が直してからコメントに残す。話した人の区別と要約はしない（[12.1節](#121-話し合いの録音と文字起こし)・[19.10節](#1910-録音の文字起こし)） |
 
 ## 24. 未決事項
 

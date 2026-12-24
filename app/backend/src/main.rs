@@ -67,6 +67,20 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
+    // コメントに残さないままの文字起こしを、起動したときと毎日消す
+    {
+        let db = state.db.clone();
+        tokio::spawn(async move {
+            let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 60 * 60));
+            loop {
+                every_day.tick().await;
+                if let Err(e) = handlers::transcripts::prune(&db).await {
+                    tracing::warn!("transcript prune failed: {e}");
+                }
+            }
+        });
+    }
+
     let app = Router::new()
         .route("/health", get(handlers::health::health))
         // MCP (nginx が /api を外して渡す。公開 URL は {PUBLIC_BASE_URL}/api/mcp)
@@ -100,6 +114,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/ocr", post(handlers::ocr::scan))
         .route("/ai/polish", get(handlers::polish::status).post(handlers::polish::start))
         .route("/ai/polish/:id", get(handlers::polish::result))
+        .route("/ai/transcripts", get(handlers::transcripts::status))
+        .route("/transcripts/:id", delete(handlers::transcripts::discard))
+        .route("/transcripts/:id/comment", post(handlers::transcripts::comment))
         .route("/family", get(handlers::family::get).put(handlers::family::update))
         .route("/family/invite-code", post(handlers::family::regenerate_invite_code))
         .route("/family/members", get(handlers::family::members))
@@ -150,6 +167,12 @@ async fn main() -> anyhow::Result<()> {
         .route("/requests/:id/close", post(handlers::requests::close))
         .route("/requests/:id/reopen", post(handlers::requests::reopen))
         .route("/requests/:id/comments", post(handlers::requests::comment))
+        .route(
+            "/requests/:id/transcripts",
+            get(handlers::transcripts::list)
+                .post(handlers::transcripts::start)
+                .layer(DefaultBodyLimit::max(handlers::attachments::UPLOAD_BODY_LIMIT)),
+        )
         .route("/requests/:id/labels", put(handlers::labels::set_request_labels))
         .route("/requests/:id/assignee", put(handlers::requests::set_assignee))
         .route("/labels", get(handlers::labels::list).post(handlers::labels::create))

@@ -545,6 +545,7 @@ function TimelineList({ entries, kind, roles, fresh }: { entries: TimelineEntry[
                   <Text style={{ fontWeight: '700', color: C.fg }}>{e.user?.name ?? '退会したメンバー'}</Text>
                   {labels.map((l) => <Text key={l} style={[s.muted, { fontSize: 11, borderColor: C.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 6, overflow: 'hidden' }]}>{l}</Text>)}
                   {e.via === 'mcp' && <Text style={[s.muted, { fontWeight: '700' }]}>AI</Text>}
+                  {e.via === 'voice' && <Text style={[s.muted, { fontWeight: '700' }]}>録音から</Text>}
                   {isNew && <Text style={{ fontSize: 11, fontWeight: '700', color: C.yellow }}>新着</Text>}
                   <Text style={[s.muted, { fontSize: 12, marginLeft: 'auto' }]}>{fmtTime(e.created_at)}（{timeAgo(e.created_at)}）</Text>
                 </View>

@@ -1,19 +1,52 @@
 'use client';
-import { Children, useCallback, useEffect, useRef, useState } from 'react';
+import { Children, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Transcript, VoiceStatus } from '@/lib/types';
 import { TimerBadge, TimerBar, TimerControls, usePresentTimer } from './present-timer';
+import { recordingType, useRecorder } from './use-recorder';
+import VoicePanel, { mmss } from './voice-panel';
 
 /** 投影時のスライドの基準サイズ (この大きさで作って画面に合わせて拡大する) */
 const SLIDE_W = 1280;
 const SLIDE_H = 720;
-/** 「録音」が押せない理由 */
-const RECORD_NOTE = '準備中。使うには OpenAI の API キーの設定が必要です';
+
+/** 「録音」が押せない理由。押せるなら null (README 12.1 節) */
+function recordBlock(voice: VoiceStatus | null, isDraft: boolean, supported: boolean, pending: boolean): string | null {
+  if (!voice?.enabled) return '使うには OpenAI の API キーの設定が必要です';
+  if (!voice.allowed) return 'このアカウントでは使えません';
+  if (isDraft) return '下書きでは使えません。レビューを依頼すると使えます';
+  if (!supported) return 'このブラウザでは録音できません';
+  if (pending) return '前の録音を、文字にするか捨ててください';
+  if (voice.quota && voice.quota.remaining <= 0) return `今月の回数（${voice.quota.limit}回）を使い切りました`;
+  return null;
+}
+
+const noSubscribe = () => () => {};
 
 /**
  * 子要素を 1 枚ずつのスライドとして表示する。
  * ←/→ キー・ボタン・目次で移動、「Show all」で全スライドを縦に並べる。印刷時は常に全スライドを 1 ページずつ出す。
  * 「投影」で全画面のプレゼンモードに入り、持ち時間 (基本 15 分) のタイマーを出す。autoPresent なら最初から投影する。
  */
-export default function SlideDeck({ titles, autoPresent = false, children }: { titles: string[]; autoPresent?: boolean; children: React.ReactNode }) {
+export default function SlideDeck({
+  titles,
+  autoPresent = false,
+  requestId,
+  isDraft,
+  voice: initialVoice,
+  transcripts,
+  children,
+}: {
+  titles: string[];
+  autoPresent?: boolean;
+  requestId: string;
+  /** 下書きにはやり取りの欄がないので、録音できない */
+  isDraft: boolean;
+  /** 録音を使えるか。聞けなかったときは null (押せない) */
+  voice: VoiceStatus | null;
+  /** 自分の、まだコメントに残していない文字起こし */
+  transcripts: Transcript[];
+  children: React.ReactNode;
+}) {
   const slides = Children.toArray(children);
   const [index, setIndex] = useState(0);
   const [showAll, setShowAll] = useState(false);
@@ -24,6 +57,15 @@ export default function SlideDeck({ titles, autoPresent = false, children }: { t
   const timer = usePresentTimer();
   const { start: startTimer, toggle: toggleTimer } = timer;
   const last = slides.length - 1;
+
+  const [voice, setVoice] = useState(initialVoice);
+  const [items, setItems] = useState(transcripts);
+  const [consent, setConsent] = useState(false);
+  const recorder = useRecorder(voice?.max_seconds ?? 0);
+  const { phase, stop: stopRecording } = recorder;
+  const supported = useSyncExternalStore(noSubscribe, () => recordingType() != null, () => true);
+  const pending = recorder.recording != null || items.some((t) => t.status === 'running');
+  const blocked = recordBlock(voice, isDraft, supported, pending);
 
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(last, i))), [last]);
 
@@ -63,11 +105,17 @@ export default function SlideDeck({ titles, autoPresent = false, children }: { t
   // ブラウザ側 (Esc・F11 など) で全画面が解除されたらプレゼンモードも抜ける
   useEffect(() => {
     const onChange = () => {
-      if (!document.fullscreenElement) setPresenting(false);
+      // マイクの許可を聞く画面で全画面が解除されるブラウザがある。その間は投影を続ける
+      if (!document.fullscreenElement && phase !== 'asking') setPresenting(false);
     };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
+  }, [phase]);
+
+  // 投影を終えたら、録音も止める
+  useEffect(() => {
+    if (!presenting) stopRecording();
+  }, [presenting, stopRecording]);
 
   // 投影中はスライドを画面いっぱいに拡大する
   useEffect(() => {
@@ -83,6 +131,10 @@ export default function SlideDeck({ titles, autoPresent = false, children }: { t
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (consent && presenting) {
+        if (e.key === 'Escape') setConsent(false);
+        return;
+      }
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !showAll)) {
         e.preventDefault();
         go(index + 1);
@@ -95,10 +147,22 @@ export default function SlideDeck({ titles, autoPresent = false, children }: { t
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [endPresent, go, index, last, presenting, showAll, startPresent, toggleTimer]);
+  }, [consent, endPresent, go, index, last, presenting, showAll, startPresent, toggleTimer]);
 
   return (
     <div className={`deck${showAll ? ' deck-all' : ''}${presenting ? ' deck-present' : ''}`} ref={deckRef}>
+      {/* 送っていない録音や、直していない文字に気付けるよう、スライドの上に出す */}
+      {!presenting && (
+        <VoicePanel
+          requestId={requestId}
+          recording={recorder.recording}
+          error={recorder.error}
+          items={items}
+          onItems={setItems}
+          onVoice={setVoice}
+          onClear={recorder.clear}
+        />
+      )}
       <div className="deck-toolbar no-print">
         <ol className="deck-toc" aria-label="スライド">
           {titles.map((t, i) => (
@@ -148,15 +212,59 @@ export default function SlideDeck({ titles, autoPresent = false, children }: { t
             <TimerBadge t={timer} />
             <button type="button" onClick={timer.toggle}>{timer.running ? '一時停止' : '再開'}</button>
             <button type="button" onClick={() => timer.reset()}>リセット</button>
-            {/* 録音と文字起こしは設計中 (docs/design/plan-voice-transcript.md)。OpenAI の API キーを設定できるようになるまで押せない */}
-            <span title={RECORD_NOTE}>
-              <button type="button" disabled aria-label={`録音 (${RECORD_NOTE})`}>録音</button>
-            </span>
+            {phase === 'recording' ? (
+              <>
+                <span className="rec-badge" role="status" aria-label="録音中"><i aria-hidden="true" />録音中 {mmss(recorder.elapsed)}</span>
+                <button type="button" onClick={stopRecording}>録音を止める</button>
+              </>
+            ) : (
+              <span title={blocked ?? undefined}>
+                <button
+                  type="button"
+                  disabled={blocked != null || phase === 'asking'}
+                  aria-label={blocked ? `録音 (${blocked})` : undefined}
+                  onClick={() => setConsent(true)}
+                >
+                  録音
+                </button>
+              </span>
+            )}
             <span className="present-page">{index + 1} / {slides.length}</span>
             <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="前のスライド">←</button>
             <button type="button" onClick={() => go(index + 1)} disabled={index === last} aria-label="次のスライド">→</button>
             <button type="button" onClick={endPresent}>終了 (Esc)</button>
           </div>
+          {(recorder.nearLimit && phase === 'recording') || recorder.error ? (
+            <p className="present-note" role="status">
+              {phase === 'recording' ? 'まもなく上限に届き、録音が止まります' : recorder.error}
+            </p>
+          ) : null}
+          {consent && (
+            <div className="present-dialog">
+              <div role="dialog" aria-modal="true" aria-labelledby="rec-title">
+                <h2 id="rec-title">この場の話し合いを録音しますか？</h2>
+                <ul>
+                  <li>録音することを、この場の全員に伝えて了解を得てください。</li>
+                  <li>録音は、投影を終えるか「録音を止める」を押すまで続きます（{Math.round((voice?.max_seconds ?? 0) / 60)}分まで）。</li>
+                  <li>そのあと「文字にする」を押すと、音声を外部の会社（OpenAI）に送って文字にします。このアプリに音声は残しません。</li>
+                  <li>文字は、あなたが確かめてコメントに残すまで、ほかの人には見えません。</li>
+                </ul>
+                <div className="actions">
+                  <button type="button" autoFocus onClick={() => setConsent(false)}>やめる</button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      setConsent(false);
+                      void recorder.start();
+                    }}
+                  >
+                    全員の了解を得たので録音する
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           <TimerBar t={timer} />
         </>
       )}

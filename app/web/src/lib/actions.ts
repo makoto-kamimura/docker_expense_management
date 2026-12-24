@@ -3,9 +3,9 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { apiFetch, getApiBase } from './api';
+import { ApiError, apiFetch, getApiBase, myTranscripts, voiceStatus } from './api';
 import { COOKIE_NAME, COOKIE_OPTIONS } from './auth-cookie';
-import type { Member, PolishInput, PolishJob, RequestDetail } from './types';
+import type { Member, PolishInput, PolishJob, RequestDetail, Transcript, VoiceStatus } from './types';
 
 type Result = { error?: string };
 
@@ -541,4 +541,47 @@ export async function getPolishAction(jobId: string): Promise<PolishJob> {
   } catch (e) {
     return { status: 'error', error: (e as Error).message };
   }
+}
+
+// ---------------------------------------------------------------------------
+// 話し合いの録音の文字起こし (README 12.1 節)
+// ---------------------------------------------------------------------------
+
+/** 録音を送って文字起こしを始める。結果は transcriptsAction で取りに行く */
+export async function transcribeAction(
+  requestId: string,
+  seconds: number,
+  formData: FormData,
+): Promise<Result & { items: Transcript[] | null }> {
+  const file = formData.get('file');
+  if (!(file instanceof File) || file.size === 0) return { error: '録音がありません', items: null };
+  const body = new FormData();
+  body.append('file', file, file.name);
+  try {
+    await apiFetch(`/requests/${encodeURIComponent(requestId)}/transcripts?seconds=${Math.round(seconds)}`, { method: 'POST', body });
+  } catch (e) {
+    return { error: e instanceof ApiError ? e.message : '録音を送れませんでした。少し待ってから、もう一度お試しください', items: null };
+  }
+  return { items: await myTranscripts(requestId) };
+}
+
+/** 文字起こしの一覧と、今月の回数 */
+export async function transcriptsAction(requestId: string): Promise<{ items: Transcript[]; voice: VoiceStatus | null }> {
+  const [items, voice] = await Promise.all([
+    apiFetch<Transcript[]>(`/requests/${encodeURIComponent(requestId)}/transcripts`),
+    voiceStatus(),
+  ]);
+  return { items, voice };
+}
+
+export async function postTranscriptAction(requestId: string, id: string, body: string): Promise<Result> {
+  const r = await attempt(() =>
+    apiFetch(`/transcripts/${encodeURIComponent(id)}/comment`, { method: 'POST', body: JSON.stringify({ body }) }),
+  );
+  if (!r.error) revalidatePath(`/requests/${requestId}`);
+  return r;
+}
+
+export async function discardTranscriptAction(id: string): Promise<Result> {
+  return attempt(() => apiFetch(`/transcripts/${encodeURIComponent(id)}`, { method: 'DELETE' }));
 }

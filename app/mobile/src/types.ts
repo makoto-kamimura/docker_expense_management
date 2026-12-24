@@ -187,7 +187,7 @@ export interface Attachment {
 }
 
 export type TimelineEntry =
-  /** via: AI アシスタント (MCP) から書いたものは 'mcp' */
+  /** via: AI アシスタント (MCP) から書いたものは 'mcp'、録音の文字起こしは 'voice' */
   | { type: 'comment'; id: string; user: UserRef | null; body: string; via?: string | null; created_at: string }
   | {
       type: 'event';

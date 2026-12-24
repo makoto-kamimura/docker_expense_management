@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getRequestOr404 } from '@/lib/api';
+import { getRequestOr404, myTranscripts, voiceStatus } from '@/lib/api';
 import { requireUser } from '@/lib/session';
 import { checkpoints, dateRange, fmtDateTime, money } from '@/lib/format';
 import { DECISION_LABEL, KIND_TEXT } from '@/lib/types';
@@ -18,13 +18,14 @@ export default async function SummaryPage(props: { params: Promise<{ id: string 
   // ?present=1 (詳細の「スライドで見る」) なら、開いてすぐ投影する
   const { present } = await props.searchParams;
   await requireUser();
-  const d = await getRequestOr404(params.id);
+  const [d, voice, transcripts] = await Promise.all([getRequestOr404(params.id), voiceStatus(), myTranscripts(params.id)]);
   const { request: r } = d;
   const t = KIND_TEXT[r.kind];
   const productPreview = r.product_url ? d.previews.find((pv) => pv.url === r.product_url) : undefined;
   const TITLES = ['表紙', t.reason, t.compare, '資料', '話し合い', '判定'];
   const checks = checkpoints(d);
-  const comments = d.timeline.filter((e) => e.type === 'comment').slice(-4);
+  // 録音の文字起こしは長いので、スライドには出さない
+  const comments = d.timeline.filter((e) => e.type === 'comment' && e.via !== 'voice').slice(-4);
   const evidence = d.attachments.filter((a) => a.kind === 'evidence');
 
   return (
@@ -32,7 +33,14 @@ export default async function SummaryPage(props: { params: Promise<{ id: string 
       <div className="no-print" style={{ marginBottom: 12 }}>
         <Link href={`/requests/${r.id}`} className="small">← 稟議に戻る</Link>
       </div>
-      <SlideDeck titles={TITLES} autoPresent={present === '1'}>
+      <SlideDeck
+        titles={TITLES}
+        autoPresent={present === '1'}
+        requestId={r.id}
+        isDraft={r.status === 'draft'}
+        voice={voice}
+        transcripts={transcripts}
+      >
         <div className="slide-cover" style={productPreview?.has_image ? { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 38%', gap: 32, alignItems: 'center' } : undefined}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="eyebrow">{t.eyebrow} · {d.family_name}</div>

@@ -105,10 +105,21 @@ export default function Timeline({
                     {mine && <span className="label tl-me">あなた</span>}
                     {labels.map((l) => <span key={l} className="label label-muted">{l}</span>)}
                     {e.via === 'mcp' && <AiBadge />}
+                    {e.via === 'voice' && <span className="label label-muted" title="話し合いの録音を文字にしたもの">録音から</span>}
                   </span>
                   <When iso={e.created_at} relative />
                 </div>
-                <div className="box-body"><Markdown>{e.body}</Markdown></div>
+                <div className="box-body">
+                  {e.via === 'voice' ? (
+                    // 長くなるので、開くまで畳んでおく
+                    <details>
+                      <summary>話し合いの記録（{Array.from(e.body).length.toLocaleString()}文字）</summary>
+                      <Markdown>{e.body}</Markdown>
+                    </details>
+                  ) : (
+                    <Markdown>{e.body}</Markdown>
+                  )}
+                </div>
               </div>
             </div>,
           ];

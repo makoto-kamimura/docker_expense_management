@@ -1238,6 +1238,22 @@ pub async fn post_comment(
     body: &str,
     via: Option<&str>,
 ) -> ApiResult<Uuid> {
+    write_comment(state, me, id, body, via, None).await
+}
+
+/// 録音の文字起こしを、本人が直した文でコメントに残す。同じトランザクションで文字起こしを消すので、2 回押しても 1 件になる
+pub async fn post_transcript(state: &AppState, me: &Member, id: Uuid, body: &str, transcript: Uuid) -> ApiResult<Uuid> {
+    write_comment(state, me, id, body, Some("voice"), Some(transcript)).await
+}
+
+async fn write_comment(
+    state: &AppState,
+    me: &Member,
+    id: Uuid,
+    body: &str,
+    via: Option<&str>,
+    transcript: Option<Uuid>,
+) -> ApiResult<Uuid> {
     let req = load_request(state, me, id).await?;
     let reviewers = reviewers_of(state, id).await?;
     if !permissions(me, &req, &reviewers).can_comment {
@@ -1249,6 +1265,17 @@ pub async fn post_comment(
     }
     check_text_len(body, "コメント")?;
     let mut tx = state.db.begin().await?;
+    if let Some(t) = transcript {
+        let n = sqlx::query("DELETE FROM transcripts WHERE id = $1 AND request_id = $2")
+            .bind(t)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Err(ApiError::NotFound);
+        }
+    }
     let comment_id = add_comment(&mut tx, id, me.id, body, via).await?;
     // 下書きは申請者にしか見えないので、知らせない
     let sent = if req.status == RequestStatus::Draft {

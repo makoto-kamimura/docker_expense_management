@@ -503,6 +503,33 @@ CREATE INDEX IF NOT EXISTS idx_ai_proposals_user ON ai_proposals(user_id);
 -- 途中で止まったものと、下書きに結び付かないまま 1 日たったものを消す
 DELETE FROM ai_proposals WHERE result IS NULL OR (request_id IS NULL AND created_at < now() - interval '1 day');
 
+-- 録音の文字起こし (README 12.1 節・19.10 節)。comments.via の 'voice' は、録音から残したコメント
+-- 実行の記録。月と日の回数を数える。会話の内容は入れない
+CREATE TABLE IF NOT EXISTS transcript_runs (
+    id          UUID PRIMARY KEY,
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status      TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+    seconds     INT NOT NULL,
+    bytes       INT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_transcript_runs_user ON transcript_runs(user_id, created_at);
+-- コメントに残す前の文字起こし (ID は実行の ID)。録音した本人だけが読める。コメントに残すか、捨てたら消す。
+-- 音声は持たない。error は画面に出す文
+CREATE TABLE IF NOT EXISTS transcripts (
+    id         UUID PRIMARY KEY REFERENCES transcript_runs(id) ON DELETE CASCADE,
+    request_id UUID NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
+    body       TEXT,
+    error      TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_transcripts_request ON transcripts(request_id);
+-- 起動したときに残っている running は、前のプロセスで止まったもの。失敗にして、画面にもそう出す
+UPDATE transcripts SET error = '途中で止まりました。もう一度録音してください'
+ WHERE id IN (SELECT id FROM transcript_runs WHERE status = 'running');
+UPDATE transcript_runs SET status = 'failed', finished_at = now() WHERE status = 'running';
+
 CREATE OR REPLACE TRIGGER trg_families_updated_at BEFORE UPDATE ON families
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_users_updated_at BEFORE UPDATE ON users
