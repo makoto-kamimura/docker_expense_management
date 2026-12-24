@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { apiFetch } from '@/api';
@@ -14,6 +14,8 @@ export default function NewRequestScreen() {
   const [source, setSource] = useState<RequestDetail | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
+  // 保存した稟議の ID。添付や申請で失敗したあとに押し直しても、下書きが重ならないようにする
+  const savedId = useRef<string | null>(null);
 
   useEffect(() => {
     Promise.all([apiFetch<Me>('/me'), apiFetch<Member[]>('/family/members')])
@@ -39,8 +41,13 @@ export default function NewRequestScreen() {
       }
     : undefined;
 
-  const onSave = async (payload: RequestPayload, submit: boolean) => {
-    const d = await apiFetch<RequestDetail>('/requests', { method: 'POST', body: JSON.stringify(payload) });
+  const onSave = async (payload: RequestPayload, submit: boolean, uploadFiles: (id: string) => Promise<void>) => {
+    const d = await apiFetch<RequestDetail>(savedId.current ? `/requests/${savedId.current}` : '/requests', {
+      method: savedId.current ? 'PUT' : 'POST',
+      body: JSON.stringify(payload),
+    });
+    savedId.current = d.request.id;
+    await uploadFiles(d.request.id);
     if (submit) await apiFetch(`/requests/${d.request.id}/submit`, { method: 'POST', body: '{}' });
     router.replace(`/requests/${d.request.id}`);
   };

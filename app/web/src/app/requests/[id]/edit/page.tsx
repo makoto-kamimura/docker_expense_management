@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation';
 import { apiFetch, getRequestOr404, polishQuota } from '@/lib/api';
 import { requireUser } from '@/lib/session';
-import { saveRequestAction } from '@/lib/actions';
 import RequestForm from '@/components/RequestForm';
 import { draftFromDetail } from '@/lib/request-draft';
 import type { Label, Member, RequestType } from '@/lib/types';
@@ -28,7 +27,8 @@ export default async function EditRequestPage(props: { params: Promise<{ id: str
         <div className="notice">レビュー中の稟議です。保存すると、変更履歴に残り、レビュアーに知らせます。</div>
       )}
       <RequestForm
-        action={saveRequestAction.bind(null, r.id)}
+        requestId={r.id}
+        attachments={d.attachments.filter((a) => a.kind === 'evidence')}
         members={members}
         labels={labels}
         types={types}

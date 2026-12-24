@@ -1,14 +1,19 @@
 'use client';
 import { useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { requestActionAction, saveRequestAction, uploadAttachmentAction } from '@/lib/actions';
 import {
   KIND_TEXT,
   submitMissing,
+  type Attachment,
   type Label,
   type Member,
   type PolishHintField,
   type PolishQuota,
   type RequestType,
 } from '@/lib/types';
+import Attachments from './Attachments';
+import { ACCEPT, MAX_FILE_BYTES } from './AttachmentUpload';
 import LabelChip from './LabelChip';
 import Markdown from './Markdown';
 import { PolishButton, PolishHintIcon, PolishReview, usePolish, type PolishAdoption } from './PolishPanel';
@@ -42,7 +47,8 @@ export interface RequestDraft {
 const emptyAlternative = (): AlternativeDraft => ({ name: '', price: '', url: '', notes: '' });
 
 export default function RequestForm({
-  action,
+  requestId,
+  attachments = [],
   defaults,
   members,
   labels,
@@ -52,7 +58,10 @@ export default function RequestForm({
   canSubmit = true,
   polish = null,
 }: {
-  action: (fd: FormData) => Promise<{ error?: string }>;
+  /** 直す稟議の ID。なければ新しく作る */
+  requestId?: string;
+  /** 添付済みの資料 (編集のとき) */
+  attachments?: Attachment[];
   defaults?: RequestDraft;
   /** Reviewer・担当者の候補 (同じ家族のメンバー) */
   members: Member[];
@@ -87,6 +96,17 @@ export default function RequestForm({
   const t = KIND_TEXT[kind];
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
+  // 保存した稟議の ID。添付や申請で失敗したあとに押し直しても、下書きが重ならないようにする
+  const savedId = useRef<string | null>(requestId ?? null);
+  // 選んだ資料。保存のときに、稟議を保存してから送る
+  const [files, setFiles] = useState<File[]>([]);
+  const addFiles = (picked: File[]) => {
+    const big = picked.filter((f) => f.size > MAX_FILE_BYTES);
+    setFiles((p) => [...p, ...picked.filter((f) => f.size > 0 && f.size <= MAX_FILE_BYTES)]);
+    setFileError(big.length > 0 ? `10MB を超えるファイルは添付できません: ${big.map((f) => f.name).join('、')}` : null);
+  };
+  const [fileError, setFileError] = useState<string | null>(null);
   const candidates = members.filter((m) => m.id !== selfId && m.can_review);
 
   const setAlt = (i: number, patch: Partial<AlternativeDraft>) =>
@@ -184,11 +204,31 @@ export default function RequestForm({
         labelIds.forEach((id) => fd.append('label_ids', id));
         setError(null);
         start(async () => {
-          const r = await action(fd);
-          if (r?.error) {
-            setError(r.error);
+          const fail = (message: string) => {
+            setError(message);
             window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+          const saved = await saveRequestAction(savedId.current, fd);
+          if (saved.error || !saved.id) return fail(saved.error ?? '保存できませんでした');
+          savedId.current = saved.id;
+          // 1 つずつ送る (サーバーアクションの本文の上限のため)。送れたものは一覧から外す
+          for (const file of files) {
+            const body = new FormData();
+            body.append('file', file, file.name);
+            let message: string | undefined;
+            try {
+              message = (await uploadAttachmentAction(saved.id, 'evidence', body)).error;
+            } catch {
+              message = '通信に失敗しました';
+            }
+            if (message) return fail(`内容は保存しましたが、「${file.name}」を添付できませんでした: ${message}`);
+            setFiles((p) => p.filter((x) => x !== file));
           }
+          if (submitter?.value === 'submit') {
+            const r = await requestActionAction(saved.id, 'submit');
+            if (r.error) return fail(`下書きは保存しましたが、レビューを依頼できませんでした: ${r.error}`);
+          }
+          router.push(`/requests/${saved.id}`);
         });
       }}
     >
@@ -383,8 +423,49 @@ export default function RequestForm({
         rows={3}
         value={notesText}
         onChange={setNotesText}
-        hint="資料 (見積書・スクリーンショット・PDF) は保存後に添付できます。"
+        hint="資料 (見積書・スクリーンショット・PDF) は、下の「資料」で添付できます。"
       />
+
+      <div className="box">
+        <div className="box-head"><h2>資料 <span className="ja">任意</span></h2></div>
+        <div className="box-body">
+          {requestId && attachments.length > 0 && <Attachments files={attachments} requestId={requestId} canDelete />}
+          {files.length > 0 && (
+            <ul className="picked-files" aria-label="保存すると添付するファイル">
+              {files.map((f, i) => (
+                <li key={i}>
+                  <span>{f.name}<span className="muted"> · {Math.max(1, Math.round(f.size / 1024))} KB · 保存すると添付します</span></span>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    aria-label={`${f.name} を外す`}
+                    disabled={pending}
+                    onClick={() => setFiles((p) => p.filter((x) => x !== f))}
+                  >
+                    外す
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="upload">
+            <input
+              type="file"
+              multiple
+              aria-label="添付する資料"
+              accept={ACCEPT}
+              disabled={pending}
+              onChange={(e) => {
+                addFiles(Array.from(e.target.files ?? []));
+                // 同じファイルを選び直せるように空にする
+                e.target.value = '';
+              }}
+            />
+            <span className="muted small">JPG・PNG・WEBP・HEIC・PDF / 1 つ最大10MB・いくつでも</span>
+          </div>
+          {fileError && <div className="error" role="alert" style={{ marginTop: 8 }}>{fileError}</div>}
+        </div>
+      </div>
 
       {polish && (
         <PolishReview

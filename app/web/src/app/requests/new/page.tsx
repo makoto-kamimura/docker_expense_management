@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { apiFetch, getRequestOr404, polishQuota } from '@/lib/api';
 import { requireUser } from '@/lib/session';
-import { saveRequestAction } from '@/lib/actions';
 import RequestForm, { type RequestDraft } from '@/components/RequestForm';
 import { draftFromDetail } from '@/lib/request-draft';
 import { KINDS, type Label, type Member, type RequestKind, type RequestType } from '@/lib/types';
@@ -47,7 +46,6 @@ export default async function NewRequestPage(props: { searchParams: Promise<{ ty
         </div>
       )}
       <RequestForm
-        action={saveRequestAction.bind(null, null)}
         members={members}
         labels={labels}
         types={types}

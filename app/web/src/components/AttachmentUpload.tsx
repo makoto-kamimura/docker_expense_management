@@ -2,6 +2,10 @@
 import { useRef, useState, useTransition } from 'react';
 import { deleteAttachmentAction, uploadAttachmentAction } from '@/lib/actions';
 
+/** 添付できるファイル (API の検査と同じ) */
+export const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf';
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 export default function AttachmentUpload({
   requestId,
   kind,
@@ -35,7 +39,7 @@ export default function AttachmentUpload({
         type="file"
         required
         aria-label={kind === 'receipt' ? 'レシートのファイル' : '添付するファイル'}
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf"
+        accept={ACCEPT}
       />
       <button type="submit" disabled={pending}>{pending ? 'アップロード中…' : label}</button>
       <span className="muted small">JPG・PNG・WEBP・HEIC・PDF / 最大10MB</span>

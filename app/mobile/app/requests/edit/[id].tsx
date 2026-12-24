@@ -24,8 +24,9 @@ export default function EditRequestScreen() {
 
   if (!detail) return <View style={s.center}><ActivityIndicator /></View>;
 
-  const onSave = async (payload: RequestPayload, submit: boolean) => {
+  const onSave = async (payload: RequestPayload, submit: boolean, uploadFiles: (id: string) => Promise<void>) => {
     await apiFetch(`/requests/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+    await uploadFiles(id);
     if (submit) await apiFetch(`/requests/${id}/submit`, { method: 'POST', body: '{}' });
     router.back();
   };
