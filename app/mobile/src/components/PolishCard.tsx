@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { apiFetch } from '@/api';
 import { money } from '@/format';
 import type { Polished, PolishHint, PolishHintField, PolishInput, PolishJob, PolishQuota } from '@/types';
@@ -256,7 +256,10 @@ export function PolishReview({
   if (running) {
     return (
       <Card>
-        <Text style={s.muted}>AI が整えています。Web で調べると 1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <ActivityIndicator color={C.accent} />
+          <Text style={[s.muted, { flex: 1 }]}>AI が Web で調べながら整えています。1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</Text>
+        </View>
       </Card>
     );
   }

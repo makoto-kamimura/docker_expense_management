@@ -121,7 +121,7 @@ export function PolishButton({ polish }: { polish: PolishState }) {
             : '書いた内容を AI（Anthropic の Claude）に送り、体裁をそろえ、空欄や比較を埋めた案を作ります。うまくいった回だけ数えます'
         }
       >
-        {polish.running ? 'AI が整えています…' : 'AI で整える'}
+        {polish.running ? <><span className="spinner" aria-hidden="true" /> AI が整えています…</> : 'AI で整える'}
       </button>
     </>
   );
@@ -304,8 +304,9 @@ export function PolishReview({
   if (running) {
     return (
       <div className="box">
-        <div className="box-body muted" role="status">
-          AI が整えています。Web で調べると 1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。
+        <div className="box-body muted polish-running" role="status">
+          <span className="spinner spinner-lg" aria-hidden="true" />
+          <span>AI が Web で調べながら整えています。1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</span>
         </div>
       </div>
     );

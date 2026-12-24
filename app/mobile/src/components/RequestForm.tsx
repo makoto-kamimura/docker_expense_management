@@ -11,6 +11,8 @@ import {
   type RequestKind,
   type RequestType,
 } from '@/types';
+import { uploadAttachment } from '@/api';
+import { pickFile, type PickedFile } from './Attachments';
 import { LabelChip } from './Labels';
 import { Button, C, Card, s } from './ui';
 import Markdown from './Markdown';
@@ -47,6 +49,8 @@ export interface RequestPayload {
 
 const opt = (v: string) => v.trim() || null;
 
+const pickedName = (f: PickedFile) => f.name ?? f.uri.split('/').pop() ?? 'ファイル';
+
 export default function RequestForm({
   initial,
   initialKind = 'purchase',
@@ -68,8 +72,8 @@ export default function RequestForm({
   members: Member[];
   selfId: string;
   currency: string;
-  /** submit=true なら保存後に申請する */
-  onSave: (payload: RequestPayload, submit: boolean) => Promise<void>;
+  /** 保存する。保存したら uploadFiles で選んだ資料を送り、そのあと submit=true なら申請する */
+  onSave: (payload: RequestPayload, submit: boolean, uploadFiles: (requestId: string) => Promise<void>) => Promise<void>;
   /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
   canSubmit?: boolean;
 }) {
@@ -187,6 +191,20 @@ export default function RequestForm({
   // 申請に足りない項目 (ボタンは無効にせず、押したときと、ボタンの下に表示する)
   const missing = submitMissing(t, { reviewers: reviewers.length, reason, seller, product: productName });
 
+  // 選んだ資料。保存のときに、稟議を保存してから送る
+  const [files, setFiles] = useState<PickedFile[]>([]);
+  const attached = copy ? [] : (initial?.attachments.filter((a) => a.kind === 'evidence') ?? []);
+  const uploadFiles = async (requestId: string) => {
+    for (const file of files) {
+      try {
+        await uploadAttachment(requestId, 'evidence', file);
+      } catch (e) {
+        throw new Error(`内容は保存しましたが、「${pickedName(file)}」を添付できませんでした: ${(e as Error).message}`);
+      }
+      setFiles((p) => p.filter((x) => x !== file));
+    }
+  };
+
   const save = async (submit: boolean) => {
     if (submit && missing.length > 0) {
       setError(`レビューを依頼するには、次を入力してください: ${missing.join('、')}`);
@@ -219,6 +237,7 @@ export default function RequestForm({
             .map((a) => ({ name: a.name.trim(), price: a.price === '' ? null : Number(a.price), url: opt(a.url), notes: opt(a.notes) })),
         },
         submit,
+        uploadFiles,
       );
     } catch (e) {
       setError((e as Error).message);
@@ -409,7 +428,35 @@ export default function RequestForm({
         ) : (
           <TextInput style={[s.input, s.multi]} multiline value={notes} onChangeText={setNotes} />
         )}
-        <Text style={[s.muted, { marginTop: 6, fontSize: 12 }]}>資料は保存後に添付できます。Markdown が使えます。</Text>
+        <Text style={[s.muted, { marginTop: 6, fontSize: 12 }]}>Markdown が使えます。</Text>
+      </Card>
+
+      <Card
+        title="資料"
+        ja="任意"
+        right={
+          <Text
+            style={s.link}
+            onPress={async () => {
+              if (busy) return;
+              const f = await pickFile('資料を添付');
+              if (f) setFiles((p) => [...p, f]);
+            }}
+          >
+            ＋ 追加
+          </Text>
+        }
+      >
+        {attached.map((a) => (
+          <Text key={a.id} style={{ color: C.fg, paddingVertical: 4 }}>{a.file_name}<Text style={s.muted}>（添付済み）</Text></Text>
+        ))}
+        {files.map((f, i) => (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+            <Text style={{ flex: 1, color: C.fg }} numberOfLines={1}>{pickedName(f)}</Text>
+            <Text style={s.link} onPress={() => { if (!busy) setFiles((p) => p.filter((x) => x !== f)); }}>外す</Text>
+          </View>
+        ))}
+        <Text style={[s.muted, { fontSize: 12 }]}>選んだ画像・PDF は、保存すると添付します（1 つ最大 10MB）。</Text>
       </Card>
 
       {showPolish && (

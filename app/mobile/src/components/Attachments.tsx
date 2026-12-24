@@ -31,41 +31,50 @@ export function AttachmentList({ files, token, height = 72 }: { files: Attachmen
   );
 }
 
+export interface PickedFile {
+  uri: string;
+  name?: string | null;
+  mimeType?: string | null;
+}
+
 /** カメラ / 写真 / ファイル (PDF) から選んでアップロードする。成功したら true。 */
-export function pickAndUpload(requestId: string, kind: 'evidence' | 'receipt'): Promise<boolean> {
+export async function pickAndUpload(requestId: string, kind: 'evidence' | 'receipt'): Promise<boolean> {
+  const file = await pickFile(kind === 'receipt' ? 'レシートを添付' : '資料を添付');
+  if (!file) return false;
+  try {
+    await uploadAttachment(requestId, kind, file);
+    return true;
+  } catch (e) {
+    Alert.alert('アップロードに失敗しました', (e as Error).message);
+    return false;
+  }
+}
+
+/** カメラ / 写真 / ファイル (PDF) から 1 つ選ぶ。やめたら null。 */
+export function pickFile(title: string): Promise<PickedFile | null> {
   return new Promise((resolve) => {
-    const upload = async (file: { uri: string; name?: string | null; mimeType?: string | null } | null) => {
-      if (!file) return resolve(false);
-      try {
-        await uploadAttachment(requestId, kind, file);
-        resolve(true);
-      } catch (e) {
-        Alert.alert('アップロードに失敗しました', (e as Error).message);
-        resolve(false);
-      }
-    };
     const fromImage = async (camera: boolean) => {
       const perm = camera
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         Alert.alert('権限が必要です');
-        return resolve(false);
+        return resolve(null);
       }
       const r = camera
         ? await ImagePicker.launchCameraAsync({ quality: 0.6 })
         : await ImagePicker.launchImageLibraryAsync({ quality: 0.6 });
-      await upload(r.canceled ? null : { uri: r.assets[0].uri, name: r.assets[0].fileName, mimeType: r.assets[0].mimeType });
+      resolve(r.canceled ? null : { uri: r.assets[0].uri, name: r.assets[0].fileName, mimeType: r.assets[0].mimeType });
     };
     const fromFile = async () => {
       const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
-      await upload(r.canceled ? null : { uri: r.assets[0].uri, name: r.assets[0].name, mimeType: r.assets[0].mimeType });
+      resolve(r.canceled ? null : { uri: r.assets[0].uri, name: r.assets[0].name, mimeType: r.assets[0].mimeType });
     };
-    Alert.alert(kind === 'receipt' ? 'レシートを添付' : '資料を添付', undefined, [
+    Alert.alert(title, undefined, [
       { text: '写真を撮る', onPress: () => fromImage(true) },
       { text: '写真を選ぶ', onPress: () => fromImage(false) },
       { text: 'ファイルを選ぶ (PDF)', onPress: fromFile },
-      { text: 'キャンセル', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'キャンセル', style: 'cancel', onPress: () => resolve(null) },
     ]);
   });
 }

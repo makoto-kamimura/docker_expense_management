@@ -13,7 +13,7 @@ use std::{
 
 use anthropic::types::{
     beta::messages::{
-        BetaAllowedCaller, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaMessageParam, BetaOutputConfig, BetaStopReason,
+        BetaAllowedCaller, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaStopReason,
         BetaThinkingConfigAdaptive, BetaTool, BetaUserLocation, BetaWebSearchTool20260318,
         BetaWebSearchToolResultBlockContent,
         MessageCreateParams,
@@ -465,12 +465,15 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
         .allowed_callers(vec![BetaAllowedCaller::Direct])
         .max_uses(MAX_SEARCHES)
         .user_location(BetaUserLocation::new().country("JP").timezone("Asia/Tokyo"));
-    let mut params = MessageCreateParams::new(Model::ClaudeHaiku5_5, [BetaMessageParam::user(user)], 16_000)
+    let mut params = MessageCreateParams::new(Model::ClaudeSonnet5_5, [BetaMessageParam::user(user)], 16_000)
         .system(SYSTEM.to_string())
         .thinking(BetaThinkingConfigAdaptive::new())
-        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::High))
+        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_tool(search)
-        .add_tool(BetaTool::strict_for_type::<Polished>(TOOL_NAME).description("整えた結果を返す。最後に 1 回だけ呼ぶ"));
+        .add_tool(BetaTool::strict_for_type::<Polished>(TOOL_NAME).description("整えた結果を返す。最後に 1 回だけ呼ぶ"))
+        // 安全のための判定で断られたときは、サーバー側で別のモデルに切り替える
+        .add_beta("server-side-fallback-2026-07-01")
+        .fallbacks(BetaFallbacksParam::Default);
 
     let mut reminded = false;
     let mut search_reminded = false;

@@ -179,23 +179,19 @@ function requestPayload(formData: FormData) {
   };
 }
 
-/** 保存し、submit=true なら続けて申請する */
-export async function saveRequestAction(id: string | null, formData: FormData): Promise<Result> {
-  const submit = formData.get('intent') === 'submit';
-  let saved: RequestDetail;
+/** 保存して ID を返す。添付とレビュー依頼は、このあと画面から続けて行う (RequestForm) */
+export async function saveRequestAction(id: string | null, formData: FormData): Promise<Result & { id?: string }> {
   try {
-    saved = await apiFetch<RequestDetail>(id ? `/requests/${id}` : '/requests', {
+    const saved = await apiFetch<RequestDetail>(id ? `/requests/${id}` : '/requests', {
       method: id ? 'PUT' : 'POST',
       body: JSON.stringify(requestPayload(formData)),
     });
-    if (submit) {
-      await apiFetch(`/requests/${saved.request.id}/submit`, { method: 'POST', body: '{}' });
-    }
+    revalidatePath('/requests');
+    revalidatePath(`/requests/${saved.request.id}`);
+    return { id: saved.request.id };
   } catch (e) {
     return { error: (e as Error).message };
   }
-  revalidatePath('/requests');
-  redirect(`/requests/${saved.request.id}`);
 }
 
 export async function deleteRequestAction(id: string) {
@@ -267,12 +263,14 @@ export async function uploadAttachmentAction(
   body.append('file', file, file.name);
   const r = await attempt(() => apiFetch(`/requests/${id}/attachments?kind=${kind}`, { method: 'POST', body }));
   revalidatePath(`/requests/${id}`);
+  revalidatePath(`/requests/${id}/edit`);
   return r;
 }
 
 export async function deleteAttachmentAction(requestId: string, attachmentId: string): Promise<Result> {
   const r = await attempt(() => apiFetch(`/attachments/${attachmentId}`, { method: 'DELETE' }));
   revalidatePath(`/requests/${requestId}`);
+  revalidatePath(`/requests/${requestId}/edit`);
   return r;
 }
 
