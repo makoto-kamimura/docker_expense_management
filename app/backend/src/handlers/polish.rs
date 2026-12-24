@@ -49,6 +49,8 @@ const MAX_PRICE: i64 = 1_000_000_000_000;
 const MAX_SEARCHES: i64 = 8;
 /// やりとりの回数の上限 (Web 検索の途中で一度止まったときに続けるため)
 const MAX_TURNS: usize = 6;
+/// 返答の長さの上限 (トークン)。考える分と、調べながら書く分も含む
+const MAX_TOKENS: i64 = 32_000;
 /// ジョブを残す時間
 const JOB_TTL: Duration = Duration::from_secs(15 * 60);
 
@@ -465,7 +467,7 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
         .allowed_callers(vec![BetaAllowedCaller::Direct])
         .max_uses(MAX_SEARCHES)
         .user_location(BetaUserLocation::new().country("JP").timezone("Asia/Tokyo"));
-    let mut params = MessageCreateParams::new(Model::ClaudeSonnet5_5, [BetaMessageParam::user(user)], 16_000)
+    let mut params = MessageCreateParams::new(Model::ClaudeSonnet5_5, [BetaMessageParam::user(user)], MAX_TOKENS)
         .system(SYSTEM.to_string())
         .thinking(BetaThinkingConfigAdaptive::new())
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
@@ -480,7 +482,8 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
     // 検索の結果に出てきたページ (案の URL が実在するかを確かめる)
     let mut found = HashSet::new();
     for _ in 0..MAX_TURNS {
-        let reply = client.beta().messages().create(&params).await?;
+        // 調べて考えると数分かかることがあるので、途中で接続が切れないよう少しずつ受け取る
+        let reply = client.beta().messages().create_stream(&params).accumulate().await?.final_message().await?;
         usage.turns += 1;
         usage.input_tokens += reply.usage.input_tokens + reply.usage.cache_read_input_tokens.unwrap_or(0);
         usage.output_tokens += reply.usage.output_tokens;
