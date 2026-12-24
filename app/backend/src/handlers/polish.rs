@@ -6,15 +6,16 @@
 //! ジョブはメモリに持つ (API は 1 プロセス。再起動で消える)。
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
 
 use anthropic::types::{
     beta::messages::{
-        BetaAllowedCaller, BetaEffortLevel, BetaMessageParam, BetaOutputConfig, BetaStopReason,
+        BetaAllowedCaller, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaMessageParam, BetaOutputConfig, BetaStopReason,
         BetaThinkingConfigAdaptive, BetaTool, BetaUserLocation, BetaWebSearchTool20260318,
+        BetaWebSearchToolResultBlockContent,
         MessageCreateParams,
     },
     messages::Model,
@@ -45,7 +46,7 @@ const MAX_SOURCES: usize = 8;
 /// 金額の上限 (おかしな値を捨てる)
 const MAX_PRICE: i64 = 1_000_000_000_000;
 /// Web 検索の回数の上限 (1 回の整える処理で)
-const MAX_SEARCHES: i64 = 5;
+const MAX_SEARCHES: i64 = 8;
 /// やりとりの回数の上限 (Web 検索の途中で一度止まったときに続けるため)
 const MAX_TURNS: usize = 6;
 /// ジョブを残す時間
@@ -399,7 +400,16 @@ field は、予算や金額なら price、使い方や今の物の状態なら r
 5. 比較を埋める: alternatives には比較の全体を返す。今の比較は同じ順・同じ名前で残し、空の金額・URL・メモを調べて埋める。\
 そのあとに、比較に足すとよい候補を 3 件まで足す (すでにあるもの・稟議の本体と同じものは足さない)。
 6. Web で調べて足す: 今の値段の目安・行き先の料金や営業時間など、判断に役立つ事実を、理由かメモに短く書く。\
-参考にしたページを sources に入れる。調べる必要がなければ調べなくてよい。
+参考にしたページを sources に入れる。
+
+## 調べ方
+- submit_polish を呼ぶ前に、必ず web_search で調べる。覚えていることだけで、金額・URL・仕様・営業時間・料金を書かない。
+- 稟議の商品・行き先・やること、比較の候補のそれぞれについて、名前や型番を入れて調べる。1 回で足りなければ言葉を変えて調べ直す (全部で 8 回まで)。
+- メーカー・店・施設の公式のページを優先する。金額は、できれば 2 つ以上のページで確かめ、税込みの今の値段を使う。\
+古いページ (今日の日付から見て) の値段や、別の型番・容量・中古の値段を混ぜない。
+- 金額や URL は、同じ商品・同じ行き先だと検索の結果で確かめられたものだけを入れる。確かめられなければ null にし、missing に「〜を確かめて書くと良い」と挙げる。
+- 比較に足す候補は、今も買える・行けると確かめられたものだけにし、根拠のページの URL を必ず付ける。
+- 申請者が書いた金額や事実が、調べた結果と食い違うときは、書き換えずに、食い違いを missing に挙げる。
 
 ## 理由の形
 種類 (kind) ごとに、次の見出し (Markdown の ##) を使う。書くことがない見出しは省き、中身を作らない。
@@ -447,11 +457,9 @@ struct Usage {
 }
 
 async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, usage: &mut Usage) -> anyhow::Result<Polished> {
-    let draft = draft_json(input, currency);
-    let user = format!(
-        "次の稟議の下書きを整えてください。\n<draft>\n{}\n</draft>",
-        serde_json::to_string_pretty(&draft)?
-    );
+    let draft = serde_json::to_string_pretty(&draft_json(input, currency))?;
+    let today = (Utc::now() + chrono::Duration::hours(9)).format("%Y-%m-%d");
+    let user = format!("今日は {today} です。Web で調べてから、次の稟議の下書きを整えてください。\n<draft>\n{draft}\n</draft>");
     // 検索はコードの実行を通さず、モデルから直接呼ばせる
     let search = BetaWebSearchTool20260318::new()
         .allowed_callers(vec![BetaAllowedCaller::Direct])
@@ -465,18 +473,39 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
         .add_tool(BetaTool::strict_for_type::<Polished>(TOOL_NAME).description("整えた結果を返す。最後に 1 回だけ呼ぶ"));
 
     let mut reminded = false;
+    let mut search_reminded = false;
+    // 検索の結果に出てきたページ (案の URL が実在するかを確かめる)
+    let mut found = HashSet::new();
     for _ in 0..MAX_TURNS {
         let reply = client.beta().messages().create(&params).await?;
         usage.turns += 1;
         usage.input_tokens += reply.usage.input_tokens + reply.usage.cache_read_input_tokens.unwrap_or(0);
         usage.output_tokens += reply.usage.output_tokens;
         usage.searches += reply.usage.server_tool_use.as_ref().map_or(0, |u| u.web_search_requests);
-        if let Some(call) = reply.tool_uses().find(|c| c.name == TOOL_NAME) {
-            // 途中で切れた呼び出しは使わない
-            if reply.stop_reason == Some(BetaStopReason::ToolUse) {
-                let polished: Polished = call.parse_input()?;
-                return Ok(sanitize(polished));
+        for block in &reply.content {
+            if let BetaContentBlock::WebSearchToolResult(r) = block {
+                if let BetaWebSearchToolResultBlockContent::Results(pages) = &r.content {
+                    found.extend(pages.iter().filter_map(|p| url_key(&p.url)));
+                }
             }
+        }
+        // 途中で切れた呼び出しは使わない
+        let submitted: Option<Polished> = match reply.tool_uses().find(|c| c.name == TOOL_NAME) {
+            Some(call) if reply.stop_reason == Some(BetaStopReason::ToolUse) => Some(call.parse_input()?),
+            _ => None,
+        };
+        if let Some(polished) = submitted {
+            // 調べずに答えたら、1 回だけ差し戻す
+            if usage.searches == 0 && !search_reminded {
+                search_reminded = true;
+                let results: Vec<_> = reply
+                    .tool_uses()
+                    .map(|c| BetaContentBlockParam::tool_result(c.id.clone(), NOT_SEARCHED.to_string()))
+                    .collect();
+                params = params.add_message(reply).add_message(BetaMessageParam::user(results));
+                continue;
+            }
+            return Ok(keep_verified(sanitize(polished), input, &draft, &found));
         }
         match reply.stop_reason {
             // Web 検索の途中で一度止まった。そのまま続けてもらう
@@ -493,6 +522,42 @@ async fn run(client: &anthropic::Client, input: &PolishInput, currency: &str, us
         }
     }
     anyhow::bail!("AI から結果を受け取れませんでした")
+}
+
+/// 調べずに結果を返してきたときの返事
+const NOT_SEARCHED: &str = "まだ Web で調べていないので、受け取れません。web_search で金額・URL・候補を確かめてから、\
+もう一度 submit_polish を呼んでください。";
+
+/// 同じページかを比べるための形 (http と https、www の有無、末尾の / と # 以降の違いを無視する)
+fn url_key(u: &str) -> Option<String> {
+    let u = url::Url::parse(u.trim()).ok()?;
+    let host = u.host_str()?;
+    let query = u.query().map(|q| format!("?{q}")).unwrap_or_default();
+    Some(format!("{}{}{query}", host.trim_start_matches("www."), u.path().trim_end_matches('/')))
+}
+
+/// 確かめられない値を案から外す。URL は、検索の結果に出てきたか、申請者が書いたものだけを残す。
+/// 新しく入れた金額と候補は、根拠のページが残ったときだけ使う。申請者が入れた値はそのまま残す
+fn keep_verified(mut p: Polished, input: &PolishInput, draft: &str, found: &HashSet<String>) -> Polished {
+    let known = |u: &str| draft.contains(u) || url_key(u).is_some_and(|k| found.contains(&k));
+    p.product_url = p.product_url.filter(|u| known(u));
+    p.sources.retain(|s| known(&s.url));
+    if input.price.is_none() && p.product_url.is_none() && p.sources.is_empty() {
+        p.price = None;
+    }
+    p.alternatives.retain_mut(|a| {
+        a.url = a.url.take().filter(|u| known(u));
+        match input.alternatives.iter().find(|b| b.name.trim() == a.name) {
+            Some(b) => {
+                if b.price.is_none() && a.url.is_none() {
+                    a.price = None;
+                }
+                true
+            }
+            None => a.url.is_some(),
+        }
+    });
+    p
 }
 
 fn clip(s: String, max: usize) -> String {
@@ -596,6 +661,43 @@ mod tests {
         assert_eq!(p.alternatives[1].price, None);
         assert_eq!(p.alternatives[1].url, None);
         assert_eq!(p.sources.len(), 1);
+    }
+
+    fn input(v: Value) -> PolishInput {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn url_key_ignores_small_differences() {
+        assert_eq!(url_key("https://www.example.com/a/#x"), url_key("http://example.com/a"));
+        assert_ne!(url_key("https://example.com/a?id=1"), url_key("https://example.com/a?id=2"));
+    }
+
+    #[test]
+    fn values_without_a_found_page_are_dropped() {
+        let mut p = sanitize(polished());
+        p.price = Some(30_000);
+        p.product_url = Some("https://example.com/made-up".into());
+        let i = input(json!({ "kind": "purchase", "alternatives": [{ "name": "C" }] }));
+        let p = keep_verified(p, &i, "", &HashSet::new());
+        assert_eq!((p.price, p.product_url), (None, None));
+        assert!(p.sources.is_empty());
+        // 申請者が書いた候補は残し、足した候補は外す
+        assert_eq!(p.alternatives.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["C"]);
+    }
+
+    #[test]
+    fn found_pages_and_the_applicants_values_are_kept() {
+        let mut p = sanitize(polished());
+        p.price = Some(30_000);
+        p.product_url = Some("https://shop.example/x".into());
+        let i = input(json!({ "kind": "purchase", "price": 30_000, "product_url": "https://shop.example/x" }));
+        let found = HashSet::from([url_key("https://example.com/a").unwrap()]);
+        let p = keep_verified(p, &i, r#""product_url": "https://shop.example/x""#, &found);
+        assert_eq!(p.price, Some(30_000));
+        assert_eq!(p.product_url.as_deref(), Some("https://shop.example/x"));
+        assert_eq!(p.alternatives.len(), 1);
+        assert_eq!(p.alternatives[0].price, Some(30_000));
     }
 
     #[test]
