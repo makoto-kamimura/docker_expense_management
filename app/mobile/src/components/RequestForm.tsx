@@ -16,7 +16,7 @@ import { pickFile, type PickedFile } from './Attachments';
 import { LabelChip } from './Labels';
 import { Button, C, Card, s } from './ui';
 import Markdown from './Markdown';
-import { PolishButton, PolishHintIcon, PolishReview, usePolish, type PolishAdoption } from './PolishCard';
+import { confirmProposal, PolishButton, PolishHintIcon, PolishReview, usePolish, type PolishAdoption } from './PolishCard';
 
 interface AltDraft {
   name: string;
@@ -45,6 +45,8 @@ export interface RequestPayload {
   /** 担当者 (null なら申請者が動く) */
   assignee_id: string | null;
   alternatives: { name: string; price: number | null; url: string | null; notes: string | null }[];
+  /** 保存する前に作った AI の案。この下書きに結び付けて残す */
+  proposal_id: string | null;
 }
 
 const opt = (v: string) => v.trim() || null;
@@ -176,7 +178,7 @@ export default function RequestForm({
       setAlts(chosen.slice(0, 20).map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })));
     }
   };
-  const polish = usePolish(collectForPolish);
+  const polish = usePolish(collectForPolish, copy ? null : (r?.id ?? null), copy ? null : (initial?.proposal ?? null));
   const showPolish = polish.quota !== null && isDraft;
   // AI が挙げた「書き足すと良いこと」を、欄の名前の横に出す (README 8.9 節)
   const hint = (field: PolishHintField, label: string) => <PolishHintIcon hints={polish.hints} fields={[field]} label={label} />;
@@ -205,10 +207,15 @@ export default function RequestForm({
     }
   };
 
-  const save = async (submit: boolean) => {
+  const save = async (submit: boolean, proposalChecked = false) => {
     if (submit && missing.length > 0) {
       setError(`レビューを依頼するには、次を入力してください: ${missing.join('、')}`);
       scroll.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    // AI の提案が残っているときは、対応したかを確かめてから依頼する
+    if (submit && polish.proposal && !proposalChecked) {
+      confirmProposal(() => save(true, true));
       return;
     }
     setBusy(submit ? 'submit' : 'save');
@@ -235,6 +242,7 @@ export default function RequestForm({
           alternatives: alts
             .filter((a) => a.name.trim())
             .map((a) => ({ name: a.name.trim(), price: a.price === '' ? null : Number(a.price), url: opt(a.url), notes: opt(a.notes) })),
+          proposal_id: polish.proposalId,
         },
         submit,
         uploadFiles,
@@ -459,7 +467,7 @@ export default function RequestForm({
         <Text style={[s.muted, { fontSize: 12 }]}>選んだ画像・PDF は、保存すると添付します（1 つ最大 10MB）。</Text>
       </Card>
 
-      {showPolish && (
+      {(showPolish || (isDraft && polish.proposal)) && (
         <PolishReview
           polish={polish}
           onAdopt={adoptPolish}

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { apiFetch } from '@/api';
-import { money } from '@/format';
-import type { Polished, PolishHint, PolishHintField, PolishInput, PolishJob, PolishQuota } from '@/types';
+import { money, timeAgo } from '@/format';
+import type { AiProposal, Polished, PolishHint, PolishHintField, PolishInput, PolishJob, PolishQuota } from '@/types';
 import { Button, C, Card, s } from './ui';
 
 type TextKey = 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'reason' | 'notes' | 'approval_tasks';
@@ -24,7 +24,13 @@ const str = (v: string | number | null | undefined) => (v == null ? '' : String(
  * 「AI で整える」(README 8.9 節) の処理。入力中の内容を AI に渡し、結果を取りに行く。
  * quota は今月の回数で、null なら使えない (サーバーで使えないか、この人が使えないか、聞けない)
  */
-export function usePolish(collect: () => PolishInput) {
+export function usePolish(
+  collect: () => PolishInput,
+  /** 保存済みの下書きの ID (案を結び付ける)。まだ保存していなければ null */
+  requestId: string | null,
+  /** 下書きに残っている案 */
+  initialProposal: AiProposal | null,
+) {
   const [quota, setQuota] = useState<PolishQuota | null>(null);
   useEffect(() => {
     apiFetch<{ enabled: boolean; allowed: boolean; quota?: PolishQuota | null }>('/ai/polish')
@@ -34,8 +40,8 @@ export function usePolish(collect: () => PolishInput) {
   const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ before: PolishInput; after: Polished } | null>(null);
-  // 書き足すと良いこと。案を入れたあと・閉じたあとも、次に整えるまで欄の横に出す
-  const [hints, setHints] = useState<PolishHint[]>([]);
+  // 残っている案。閉じたあとも開き直せるよう、次の案ができるまで持つ (サーバーでは、レビューを依頼すると消える)
+  const [proposal, setProposal] = useState(initialProposal);
   const before = useRef<PolishInput | null>(null);
   const started = useRef(0);
 
@@ -55,7 +61,7 @@ export function usePolish(collect: () => PolishInput) {
       if (r.status !== 'running' && r.quota) setQuota(r.quota);
       if (r.status === 'done') {
         if (before.current) setResult({ before: before.current, after: r.result });
-        setHints(r.result.missing ?? []);
+        setProposal({ id: jobId, result: r.result, created_at: new Date().toISOString() });
         setJobId(null);
       } else if (r.status === 'error') {
         setError(r.error);
@@ -78,11 +84,10 @@ export function usePolish(collect: () => PolishInput) {
     const input = collect();
     setError(null);
     setResult(null);
-    setHints([]);
     before.current = input;
     started.current = Date.now();
     try {
-      const r = await apiFetch<{ job_id: string }>('/ai/polish', { method: 'POST', body: JSON.stringify(input) });
+      const r = await apiFetch<{ job_id: string }>('/ai/polish', { method: 'POST', body: JSON.stringify({ ...input, request_id: requestId }) });
       // 押したら 1 減らして見せ、終わったらサーバーの値に合わせる (失敗した回は戻る)
       setQuota((q) => (q ? { ...q, used: q.used + 1, remaining: Math.max(0, q.remaining - 1) } : q));
       setJobId(r.job_id);
@@ -95,9 +100,17 @@ export function usePolish(collect: () => PolishInput) {
     start,
     running: jobId !== null,
     quota,
-    hints,
+    // 書き足すと良いこと。案を入れたあと・閉じたあとも、欄の横に出す
+    hints: proposal?.result.missing ?? [],
     error,
     result,
+    proposal,
+    /** 保存のときに下書きへ結び付ける案 (待っている間なら、その処理) */
+    proposalId: jobId ?? proposal?.id ?? null,
+    /** 残っている案を開き直す。「今」は入力中の内容にするので、まだ入れていない違いだけが並ぶ */
+    reopen: () => {
+      if (proposal) setResult({ before: collect(), after: proposal.result });
+    },
     close: () => setResult(null),
     clearError: () => setError(null),
   };
@@ -270,7 +283,17 @@ export function PolishReview({
       </Pressable>
     );
   }
-  if (!result || !shown) return null;
+  if (!result || !shown) {
+    if (!polish.proposal) return null;
+    return (
+      <Card title="AI の提案があります">
+        <View style={{ gap: 8 }}>
+          <Text style={[s.muted, { fontSize: 12 }]}>{timeAgo(polish.proposal.created_at)}に作成。レビューを依頼すると消えます。</Text>
+          <Button title="提案を見る" onPress={polish.reopen} />
+        </View>
+      </Card>
+    );
+  }
 
   const { before, after } = result;
   const changed = fields.filter((f) => str(before[f.key]).trim() !== str(after[f.key]).trim());
@@ -289,7 +312,7 @@ export function PolishReview({
       <View style={{ gap: 14 }}>
         <Text style={[s.muted, { fontSize: 12 }]}>「今」か「AI の案」をタップして選び、書き足してから入れられます。</Text>
         {!!after.summary && <Text style={{ color: C.fg }}>{after.summary}</Text>}
-        {changed.length === 0 && !altsChanged && <Text style={s.muted}>今のままでよさそうです。</Text>}
+        {changed.length === 0 && !altsChanged && <Text style={s.muted}>今の内容との違いはありません。</Text>}
 
         {changed.map((f) => (
           <View key={f.key} style={{ gap: 6 }}>
@@ -344,10 +367,22 @@ export function PolishReview({
         )}
 
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
-          <Button title="使わない" onPress={polish.close} />
+          <Button title="閉じる" onPress={polish.close} />
           <Button title="選んだ内容を入れる" variant="primary" onPress={adopt} />
         </View>
       </View>
     </Card>
+  );
+}
+
+/** AI の提案が残っている下書きのレビューを依頼する前に、対応したかを確かめる (README 8.9 節)。OK なら依頼し、提案はサーバーが消す */
+export function confirmProposal(onOk: () => void) {
+  Alert.alert(
+    'AI の提案は対応済みですか？',
+    'この下書きには AI の提案が残っています。取り入れたい内容や書き足すことが残っていないか確認してください。\n\nOK を押すとレビューを依頼し、提案は削除されます。',
+    [
+      { text: '戻って確認する', style: 'cancel' },
+      { text: 'OK（プッシュ&プルリクエスト）', onPress: onOk },
+    ],
   );
 }

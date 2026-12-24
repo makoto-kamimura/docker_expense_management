@@ -110,6 +110,8 @@ export interface RequestListItem extends PurchaseRequest {
   /** 担当者の名前 (null なら申請者が動く) */
   assignee_name: string | null;
   comment_count: number;
+  /** 「AI で整える」の案が残っているか (自分の下書きだけ) */
+  has_proposal: boolean;
   /** いちばん新しいコメント (本文は先頭 400 文字まで。なければ null) */
   latest_comment: { body: string; user_name: string | null } | null;
   labels: Label[];
@@ -226,7 +228,16 @@ export interface RequestRef {
 }
 
 /** GET /requests/:id */
+/** 保存してある「AI で整える」の案 (README 8.9 節) */
+export interface AiProposal {
+  id: string;
+  result: Polished;
+  created_at: string;
+}
+
 export interface RequestDetail {
+  /** 残っている AI の案 (自分の下書きだけ。レビューを依頼すると消える) */
+  proposal: AiProposal | null;
   request: PurchaseRequest;
   parent: RequestRef | null;
   children: RequestRef[];

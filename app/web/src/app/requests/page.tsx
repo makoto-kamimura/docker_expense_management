@@ -141,6 +141,11 @@ function RequestRow({ r }: { r: RequestListItem }) {
     <div className={`req-item${r.my_turn ? ' req-my-turn' : ''}`}>
       <div className="req-main">
         <Link href={`/requests/${r.id}`} className="req-title">{r.title}</Link>
+        {r.has_proposal && (
+          <span className="req-proposal" title="AI の提案があります（編集画面で見られます）">
+            <Octicon name="bulb" size={14} /> AI の提案
+          </span>
+        )}
         <div className="req-meta">
           <StatusBadge status={r.status} small myTurn={r.my_turn} />
           <span>

@@ -176,6 +176,8 @@ function requestPayload(formData: FormData) {
     assignee_id: opt('assignee_id'),
     label_ids: formData.getAll('label_ids').map(String),
     alternatives,
+    // 保存する前に作った AI の案を、この下書きに結び付けて残す
+    proposal_id: opt('proposal_id'),
   };
 }
 
@@ -521,9 +523,12 @@ export async function deletePushSubscriptionAction(endpoint: string): Promise<Re
 // ---------------------------------------------------------------------------
 
 /** 整える処理を始める。Web で調べると時間がかかるので、ジョブの ID を返して結果は getPolishAction で取りに行く */
-export async function startPolishAction(input: PolishInput): Promise<Result & { jobId?: string }> {
+export async function startPolishAction(input: PolishInput, requestId: string | null): Promise<Result & { jobId?: string }> {
   try {
-    const r = await apiFetch<{ job_id: string }>('/ai/polish', { method: 'POST', body: JSON.stringify(input) });
+    const r = await apiFetch<{ job_id: string }>('/ai/polish', {
+      method: 'POST',
+      body: JSON.stringify({ ...input, request_id: requestId }),
+    });
     return { jobId: r.job_id };
   } catch (e) {
     return { error: (e as Error).message };

@@ -12,6 +12,7 @@ import { StatusMap } from '@/components/FlowDiagram';
 import { DECISION_LABEL, KIND_TEXT, actorOf, typeOf, type Me, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
 import { useTheme } from '@/theme';
 import Markdown from '@/components/Markdown';
+import { confirmProposal } from '@/components/PolishCard';
 
 type Action = 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen';
 
@@ -321,9 +322,10 @@ export default function RequestDetailScreen() {
         {r.status === 'draft' && (
           <>
             <Text style={{ fontWeight: '700' }}>この稟議は下書きです</Text>
+            {d.proposal && <Text style={s.muted}>AI の提案があります。編集画面で見られます（レビューを依頼すると消えます）。</Text>}
             {p.can_edit && <Button title="編集" onPress={() => router.push(`/requests/edit/${r.id}`)} />}
             {p.can_submit ? (
-              <Button title="プッシュ&プルリクエスト(レビュー依頼)" variant="primary" busy={busy} onPress={() => run('submit')} />
+              <Button title="プッシュ&プルリクエスト(レビュー依頼)" variant="primary" busy={busy} onPress={() => (d.proposal ? confirmProposal(() => run('submit')) : run('submit'))} />
             ) : p.can_edit ? (
               // レビュアーがまだいないときは、ボタンの代わりに編集画面へ案内する
               <>

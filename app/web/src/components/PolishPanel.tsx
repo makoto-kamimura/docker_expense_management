@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Octicon from './Octicon';
 import { getPolishAction, startPolishAction } from '@/lib/actions';
-import { money } from '@/lib/format';
-import type { Polished, PolishHint, PolishHintField, PolishInput, PolishQuota } from '@/lib/types';
+import { money, timeAgo } from '@/lib/format';
+import type { AiProposal, Polished, PolishHint, PolishHintField, PolishInput, PolishQuota } from '@/lib/types';
 
 /** 見比べて選ぶ欄。文字の欄と、比較の一覧 */
 type TextKey = 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'reason' | 'notes' | 'approval_tasks';
@@ -27,14 +27,21 @@ const sameAlts = (a: Alt[], b: Alt[]) => JSON.stringify(a) === JSON.stringify(b)
  * 「AI で整える」(README 8.9 節) の処理。入力中の内容を AI に渡し、結果を取りに行く。
  * ボタンはフォームの保存ボタンの隣に、見比べる画面はその上に置く (PolishReview)。
  */
-export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota | null) {
+export function usePolish(
+  collect: () => PolishInput,
+  initialQuota: PolishQuota | null,
+  /** 保存済みの下書きの ID (案を結び付ける)。まだ保存していなければ null */
+  requestId: () => string | null,
+  /** 下書きに残っている案 */
+  initialProposal: AiProposal | null,
+) {
   const [jobId, setJobId] = useState<string | null>(null);
   // 今月の回数。押したら 1 減らして見せ、終わったらサーバーの値に合わせる (失敗した回は戻る)
   const [quota, setQuota] = useState(initialQuota);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ before: PolishInput; after: Polished } | null>(null);
-  // 書き足すと良いこと。案を入れたあと・閉じたあとも、次に整えるまで欄の横に出す
-  const [hints, setHints] = useState<PolishHint[]>([]);
+  // 残っている案。閉じたあとも開き直せるよう、次の案ができるまで持つ (サーバーでは、レビューを依頼すると消える)
+  const [proposal, setProposal] = useState(initialProposal);
   const before = useRef<PolishInput | null>(null);
   const started = useRef(0);
 
@@ -49,7 +56,7 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
       if (r.status !== 'running' && r.quota) setQuota(r.quota);
       if (r.status === 'done') {
         if (before.current) setResult({ before: before.current, after: r.result });
-        setHints(r.result.missing ?? []);
+        setProposal({ id: jobId, result: r.result, created_at: new Date().toISOString() });
         setJobId(null);
       } else if (r.status === 'error') {
         setError(r.error);
@@ -72,10 +79,9 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
     const input = collect();
     setError(null);
     setResult(null);
-    setHints([]);
     before.current = input;
     started.current = Date.now();
-    const r = await startPolishAction(input);
+    const r = await startPolishAction(input, requestId());
     if (r.error || !r.jobId) {
       setError(r.error ?? 'AI で整えられませんでした');
       return;
@@ -88,9 +94,17 @@ export function usePolish(collect: () => PolishInput, initialQuota: PolishQuota 
     start,
     running: jobId !== null,
     quota,
-    hints,
+    // 書き足すと良いこと。案を入れたあと・閉じたあとも、欄の横に出す
+    hints: proposal?.result.missing ?? [],
     error,
     result,
+    proposal,
+    /** 保存のときに下書きへ結び付ける案 (待っている間なら、その処理) */
+    proposalId: jobId ?? proposal?.id ?? null,
+    /** 残っている案を開き直す。「今」は入力中の内容にするので、まだ入れていない違いだけが並ぶ */
+    reopen: () => {
+      if (proposal) setResult({ before: collect(), after: proposal.result });
+    },
     close: () => setResult(null),
     clearError: () => setError(null),
   };
@@ -319,7 +333,19 @@ export function PolishReview({
       </div>
     );
   }
-  if (!result || !shown) return null;
+  if (!result || !shown) {
+    if (!polish.proposal) return null;
+    return (
+      <div className="box">
+        <div className="box-body polish-saved">
+          <span>
+            <Octicon name="bulb" size={14} /> AI の提案があります <span className="muted small" suppressHydrationWarning>（{timeAgo(polish.proposal.created_at)}に作成。レビューを依頼すると消えます）</span>
+          </span>
+          <button type="button" className="btn-sm" onClick={polish.reopen}>提案を見る</button>
+        </div>
+      </div>
+    );
+  }
 
   const { before, after } = result;
   const changed = fields.filter((f) => str(before[f.key]).trim() !== str(after[f.key]).trim());
@@ -344,7 +370,7 @@ export function PolishReview({
       </div>
       <div className="box-body polish-body">
         {after.summary && <p style={{ margin: 0 }}>{after.summary}</p>}
-        {changed.length === 0 && !altsChanged && <p className="muted">今のままでよさそうです。</p>}
+        {changed.length === 0 && !altsChanged && <p className="muted">今の内容との違いはありません。</p>}
 
         {changed.map((f) => (
           <TextChoice
@@ -416,7 +442,7 @@ export function PolishReview({
         )}
 
         <div className="actions" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" onClick={polish.close}>使わない</button>
+          <button type="button" onClick={polish.close}>閉じる</button>
           <button type="button" className="btn-primary" onClick={adopt}>選んだ内容を入れる</button>
         </div>
       </div>

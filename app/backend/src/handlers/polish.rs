@@ -1,8 +1,8 @@
 //! 下書きの「AI で整える」(README の 8.9 節・19.9 節)。
 //!
 //! 入力中の稟議の内容を Claude に渡し、体裁をそろえた案 (タイトル・理由・メモ・承認したらしてほしいこと)、
-//! 書き足すと良いこと、Web で調べた比較の候補を作ってもらう。案は保存せずに返し、画面で見比べて採用した項目だけを
-//! 入力欄に入れる。Web 検索を含むと 1 分を超えることがあるので、受け付けてジョブの ID を返し、画面が結果を取りに来る。
+//! 書き足すと良いこと、Web で調べた比較の候補を作ってもらう。画面で見比べて採用した項目だけを入力欄に入れる。
+//! 案は `ai_proposals` に残し、下書きを開き直しても見られるようにする (レビューを依頼したら消す)。Web 検索を含むと 1 分を超えることがあるので、受け付けてジョブの ID を返し、画面が結果を取りに来る。
 //! ジョブはメモリに持つ (API は 1 プロセス。再起動で消える)。
 
 use std::{
@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::{
     auth::AuthUser,
     error::{ApiError, ApiResult},
-    models::RequestKind,
+    models::{AiProposal, RequestKind},
     state::AppState,
 };
 
@@ -102,6 +102,15 @@ pub struct AlternativeIn {
 fn require_all(schema: &mut schemars::Schema) {
     let keys: Vec<String> = schema.get("properties").and_then(Value::as_object).map(|p| p.keys().cloned().collect()).unwrap_or_default();
     schema.insert("required".into(), json!(keys));
+}
+
+/// `POST /ai/polish` の本文。保存済みの下書きを整えるときは、案を結び付ける稟議の ID を添える
+#[derive(Debug, Deserialize)]
+pub struct StartInput {
+    #[serde(default)]
+    pub request_id: Option<Uuid>,
+    #[serde(flatten)]
+    pub input: PolishInput,
 }
 
 /// Claude に返してもらう形 (ツール `submit_polish` の入力。strict で形を守らせる)
@@ -273,7 +282,7 @@ pub async fn status(State(state): State<AppState>, AuthUser(me): AuthUser) -> Ap
 pub async fn start(
     State(state): State<AppState>,
     AuthUser(me): AuthUser,
-    Json(input): Json<PolishInput>,
+    Json(StartInput { request_id, input }): Json<StartInput>,
 ) -> ApiResult<Json<JobCreated>> {
     let Some(client) = state.claude.clone() else {
         return Err(ApiError::NotFound);
@@ -282,6 +291,20 @@ pub async fn start(
         return Err(ApiError::Forbidden);
     }
     validate(&input)?;
+    // 案を結び付けられるのは、自分の下書きだけ
+    if let Some(rid) = request_id {
+        let (own,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM purchase_requests WHERE id = $1 AND requester_id = $2 AND family_id = $3 AND status = 'draft')",
+        )
+        .bind(rid)
+        .bind(me.id)
+        .bind(me.family_id)
+        .fetch_one(&state.db)
+        .await?;
+        if !own {
+            return Err(ApiError::NotFound);
+        }
+    }
 
     let now = Instant::now();
     {
@@ -318,6 +341,16 @@ pub async fn start(
         .bind(me.id)
         .execute(&mut *tx)
         .await?;
+    // 案の置き場所を先に作る (できあがる前に保存や依頼をしても、下書きとの結び付きを保てるように)
+    sqlx::query("INSERT INTO ai_proposals (id, user_id, request_id) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(me.id)
+        .bind(request_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM ai_proposals WHERE request_id IS NULL AND created_at < now() - interval '1 day'")
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
 
     jobs()
@@ -348,6 +381,9 @@ pub async fn start(
         if let Err(e) = saved {
             tracing::error!(job = %id, "polish run not recorded: {e}");
         }
+        if let Err(e) = store(&db, id, result.as_ref().ok()).await {
+            tracing::error!(job = %id, "polish proposal not saved: {e}");
+        }
         match result {
             Ok(p) => {
                 tracing::info!(user = %who, job = %id, secs, turns, searches, input_tokens, output_tokens, "polish done");
@@ -360,6 +396,63 @@ pub async fn start(
         }
     });
     Ok(Json(JobCreated { job_id: id }))
+}
+
+/// できあがった案を残し、同じ下書きの前の案を消す。失敗したとき (None) は置き場所を消し、前の案はそのまま残す。
+/// 待つ間に依頼・削除されていれば、置き場所がもうないので何も残らない
+async fn store(db: &sqlx::PgPool, id: Uuid, result: Option<&Polished>) -> anyhow::Result<()> {
+    let Some(p) = result else {
+        sqlx::query("DELETE FROM ai_proposals WHERE id = $1").bind(id).execute(db).await?;
+        return Ok(());
+    };
+    let mut tx = db.begin().await?;
+    let row: Option<(Option<Uuid>,)> = sqlx::query_as("UPDATE ai_proposals SET result = $2 WHERE id = $1 RETURNING request_id")
+        .bind(id)
+        .bind(serde_json::to_value(p)?)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some((Some(request_id),)) = row {
+        delete_others(&mut tx, request_id, id).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// 保存する前に作った案を、保存した下書きに結び付ける。本人の、まだどこにも結び付いていない案だけ
+pub(crate) async fn link(tx: &mut sqlx::PgConnection, user_id: Uuid, request_id: Uuid, id: Uuid) -> ApiResult<()> {
+    let row: Option<(bool,)> = sqlx::query_as(
+        "UPDATE ai_proposals SET request_id = $1 WHERE id = $2 AND user_id = $3 AND request_id IS NULL RETURNING result IS NOT NULL",
+    )
+    .bind(request_id)
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    // まだできあがっていなければ、前の案は store が消す
+    if let Some((true,)) = row {
+        delete_others(tx, request_id, id).await?;
+    }
+    Ok(())
+}
+
+async fn delete_others(tx: &mut sqlx::PgConnection, request_id: Uuid, keep: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM ai_proposals WHERE request_id = $1 AND id <> $2")
+        .bind(request_id)
+        .bind(keep)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+/// 下書きに残っている案 (見てよい人かは呼び出し側が確かめる)
+pub(crate) async fn saved(db: &sqlx::PgPool, request_id: Uuid) -> Result<Option<AiProposal>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, result, created_at FROM ai_proposals
+          WHERE request_id = $1 AND result IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(request_id)
+    .fetch_optional(db)
+    .await
 }
 
 /// GET /ai/polish/:id : ジョブの結果 (`running` / `done` / `error`)。終わっていれば今月の回数 (`quota`) も返す
@@ -797,6 +890,17 @@ mod tests {
         assert_eq!(plan_limit(&cfg, "free"), 10);
         assert_eq!(plan_limit(&cfg, "paid"), 100);
         assert_eq!(plan_limit(&cfg, "unknown"), 10);
+    }
+
+    #[test]
+    fn request_id_is_optional_in_the_body() {
+        let new: StartInput = serde_json::from_value(json!({ "kind": "purchase", "title": "掃除機", "price": 1000 })).unwrap();
+        assert_eq!(new.request_id, None);
+        assert_eq!(new.input.price, Some(1000));
+        let id = Uuid::new_v4();
+        let draft: StartInput = serde_json::from_value(json!({ "request_id": id, "kind": "outing", "title": "温泉" })).unwrap();
+        assert_eq!(draft.request_id, Some(id));
+        assert_eq!(draft.input.title, "温泉");
     }
 
     #[test]
