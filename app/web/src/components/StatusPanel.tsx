@@ -263,7 +263,7 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
             onConfirm={() => run('reopen')}
           >
             <p>レビュー待ちに戻して、もう一度レビューしてもらいます。</p>
-            <p className="muted">レビュアーの判定はリセットされます。内容を直したいときは、再オープン後にレビュアーから再確認の依頼を受けてください。</p>
+            <p className="muted">レビュアーの判定はリセットされます。内容を直したいときは、再オープンしたあとに申請者が編集できます。</p>
           </ConfirmButton>
         </div>
       )}
