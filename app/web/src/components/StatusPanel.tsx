@@ -5,7 +5,7 @@ import { requestActionAction } from '@/lib/actions';
 import { money } from '@/lib/format';
 import { KIND_TEXT, actorOf, type RequestDetail } from '@/lib/types';
 import ConfirmButton from './ConfirmButton';
-import CopyForClaude from './CopyForClaude';
+import ExportMarkdown from './ExportMarkdown';
 import Markdown from './Markdown';
 import ProposalDialog from './ProposalDialog';
 import Octicon, { type IconName } from './Octicon';
@@ -87,7 +87,7 @@ export default function StatusPanel({ detail, meId, typeName }: { detail: Reques
         )}
         <div className="actions">
           {p.can_edit && <Link className="btn" href={`/requests/${r.id}/edit`}>編集</Link>}
-          <CopyForClaude detail={detail} typeName={typeName} />
+          <ExportMarkdown detail={detail} typeName={typeName} />
           {p.can_submit && (
             <button
               className="btn-primary"
