@@ -106,6 +106,8 @@ pub async fn login(
             .fetch_optional(&state.db)
             .await?;
     let Some(user) = user else {
+        // 利用者がいるときと同じだけの計算をしてから断る
+        hash_password("dummy")?;
         return Err(ApiError::Unauthorized);
     };
     if !verify_password(&req.password, &user.password_hash)? {
