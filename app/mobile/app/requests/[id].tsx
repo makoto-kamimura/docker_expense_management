@@ -325,7 +325,6 @@ export default function RequestDetailScreen() {
             <Text style={{ fontWeight: '700' }}>この稟議は下書きです</Text>
             {d.proposal && <Text style={s.muted}>AI の提案があります。編集画面で見られます（レビューを依頼すると消えます）。</Text>}
             {p.can_edit && <Button title="編集" onPress={() => router.push(`/requests/edit/${r.id}`)} />}
-            <ExportMarkdown detail={d} typeName={typeOf(types, r.type_id, r.kind).name} />
             {p.can_submit ? (
               <Button title="プッシュ&プルリクエスト(レビュー依頼)" variant="primary" busy={busy} onPress={() => (d.proposal ? confirmProposal(() => run('submit')) : run('submit'))} />
             ) : p.can_edit ? (
@@ -445,6 +444,7 @@ export default function RequestDetailScreen() {
       <View style={{ backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 8, padding: 12, marginBottom: 12, gap: 12 }}>
         <AssigneeEditor detail={d} onSaved={(x) => show(x, me.id)} />
         <LabelEditor detail={d} onSaved={(x) => show(x, me.id)} />
+        {r.status === 'draft' && <ExportMarkdown detail={d} typeName={typeOf(types, r.type_id, r.kind).name} />}
       </View>
 
       {/* 内容をコピーして新しい下書きを作る (どの状態の稟議からでもできる) */}

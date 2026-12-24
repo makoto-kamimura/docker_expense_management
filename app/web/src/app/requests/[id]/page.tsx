@@ -11,6 +11,7 @@ import AttachmentUpload from '@/components/AttachmentUpload';
 import Timeline from '@/components/Timeline';
 import CommentForm from '@/components/CommentForm';
 import StatusPanel from '@/components/StatusPanel';
+import ExportMarkdown from '@/components/ExportMarkdown';
 import Octicon, { type IconName } from '@/components/Octicon';
 import RequestHeader from '@/components/RequestHeader';
 import RequestTabs from '@/components/RequestTabs';
@@ -235,7 +236,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
           <span id="entry-last" />
 
           <h2 className="indent phase-head" id="next">次にやること</h2>
-          <StatusPanel detail={d} meId={user.id} typeName={type.name} />
+          <StatusPanel detail={d} meId={user.id} />
           {p.can_comment && r.status !== 'draft' && (
             <div className="indent">
               <CommentForm requestId={r.id} meName={user.name} />
@@ -329,6 +330,12 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
             <Link href={`/requests/${r.id}/summary`}>スライドで見る</Link>
             <p className="muted" style={{ marginTop: 4 }}>話し合いや印刷 (PDF) 用</p>
           </div>
+          {r.status === 'draft' && (
+            <div className="side-section">
+              <h3>Claude に相談</h3>
+              <ExportMarkdown detail={d} typeName={type.name} />
+            </div>
+          )}
           {d.permissions.can_delete && (
             <div className="side-section">
               <DeleteRequestButton id={r.id} finished={r.status === 'purchased'} />

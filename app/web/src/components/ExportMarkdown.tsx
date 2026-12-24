@@ -4,7 +4,7 @@ import { claudePrompt, markdownFileName } from '@/lib/claude-prompt';
 import type { RequestDetail } from '@/lib/types';
 
 /**
- * 保存してある下書きを、Claude に渡して相談できる文章 (Markdown) のファイルで出すボタン (README 8.10 節)。
+ * 保存してある下書きを、Claude に渡して相談できる文章 (Markdown) のファイルで出すボタン (README 8.10 節)。サイドバーに置く。
  * 貼り付けでも使えるように、同じ文章をコピーもする。
  */
 export default function ExportMarkdown({ detail, typeName }: { detail: RequestDetail; typeName: string }) {
@@ -33,10 +33,10 @@ export default function ExportMarkdown({ detail, typeName }: { detail: RequestDe
   };
   return (
     <>
-      <button type="button" onClick={output} title="保存してある内容を、Claude に渡して相談できる文章（Markdown）のファイルで出します。貼り付けられるようにコピーもします">
+      <button type="button" className="btn-sm" onClick={output} title="保存してある内容を、Claude に渡して相談できる文章（Markdown）のファイルで出します。貼り付けられるようにコピーもします">
         mdファイル出力
       </button>
-      <span className="muted small" role="status">{message}</span>
+      <p className="muted" role="status" style={{ marginTop: 4 }}>{message || '下書きをファイルで出し、コピーもします'}</p>
     </>
   );
 }
