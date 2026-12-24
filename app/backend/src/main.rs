@@ -16,10 +16,14 @@ use std::net::SocketAddr;
 
 use axum::{
     extract::DefaultBodyLimit,
+    http::{header, HeaderValue},
     routing::{delete, get, post, put},
     Router,
 };
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::{
+    cors::{Any, CorsLayer},
+    trace::TraceLayer,
+};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 use crate::{config::Config, state::AppState};
@@ -165,7 +169,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/attachments/:id/raw", get(handlers::attachments::raw))
         .route("/link-previews/:id/image", get(handlers::link_previews::image))
         .with_state(state)
-        .layer(CorsLayer::permissive())
+        .layer(cors_layer(&cfg.cors_allowed_origins)?)
         .layer(TraceLayer::new_for_http());
 
     let addr: SocketAddr = cfg.bind_addr.parse()?;
@@ -173,4 +177,17 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Web は Next.js のサーバーから、モバイルアプリはブラウザを通さずに API を呼ぶので、ふだんは CORS が要らない。
+/// Expo の Web 版で開発するときなどに、設定したオリジンだけを許す
+fn cors_layer(origins: &[String]) -> anyhow::Result<CorsLayer> {
+    let origins = origins
+        .iter()
+        .map(|o| o.parse().map_err(|_| anyhow::anyhow!("CORS_ALLOWED_ORIGINS のオリジンが正しくありません: {o}")))
+        .collect::<anyhow::Result<Vec<HeaderValue>>>()?;
+    Ok(CorsLayer::new()
+        .allow_origin(origins)
+        .allow_methods(Any)
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]))
 }

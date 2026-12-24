@@ -18,6 +18,8 @@ pub struct Config {
     pub mcp: McpConfig,
     /// 下書きの「AI で整える」(README の 8.9 節・19.9 節)
     pub polish: PolishConfig,
+    /// ほかのオリジンのブラウザから API を呼ぶことを許すオリジン。空なら許さない
+    pub cors_allowed_origins: Vec<String>,
 }
 
 /// 「AI で整える」の設定。`ANTHROPIC_API_KEY` がなければ使えない (ボタンを出さない)
@@ -222,6 +224,7 @@ impl Config {
             ),
             mcp: McpConfig::from_env()?,
             polish: PolishConfig::from_env()?,
+            cors_allowed_origins: list_var("CORS_ALLOWED_ORIGINS", ""),
         })
     }
 }
