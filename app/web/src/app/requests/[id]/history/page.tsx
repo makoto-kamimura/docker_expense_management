@@ -35,7 +35,7 @@ const day = (iso: string) =>
 /** 稟議の変更履歴 (GitHub の Commits 風)。操作ごとに、編集は変更前 → 変更後を表示する */
 export default async function HistoryPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const user = await requireUser();
+  await requireUser();
   const d = await getRequestOr404(params.id);
   const r = d.request;
   const events = d.timeline.filter((e): e is EventEntry => e.type === 'event').reverse();
@@ -49,7 +49,7 @@ export default async function HistoryPage(props: { params: Promise<{ id: string 
 
   return (
     <div>
-      <RequestHeader d={d} canRequest={user.can_request} />
+      <RequestHeader d={d} />
       <RequestTabs id={r.id} active="history" d={d} />
 
       {groups.length === 0 && <p className="muted">履歴はまだありません。</p>}

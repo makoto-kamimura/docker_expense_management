@@ -1,7 +1,7 @@
 import type { RequestDraft } from '@/components/RequestForm';
 import type { RequestDetail } from './types';
 
-/** 稟議の詳細から、フォームの初期値を作る (編集と複製で使う) */
+/** 稟議の詳細から、フォームの初期値を作る (編集で使う) */
 export function draftFromDetail(d: RequestDetail): RequestDraft {
   const r = d.request;
   return {

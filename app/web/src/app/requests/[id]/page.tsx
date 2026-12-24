@@ -23,6 +23,7 @@ import Markdown from '@/components/Markdown';
 import StatusMap from '@/components/StatusMap';
 import AssigneePicker from '@/components/AssigneePicker';
 import LiveRefresh from '@/components/LiveRefresh';
+import PresentLink from '@/components/PresentLink';
 
 const DECISION_ICON: Record<ReviewerDecision, IconName> = {
   pending: 'dot',
@@ -83,7 +84,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
 
   return (
     <div>
-      <RequestHeader d={d} canRequest={user.can_request} />
+      <RequestHeader d={d} />
       <RequestTabs id={r.id} active="conversation" d={d} />
       <StatusMap d={d} meId={user.id} />
 
@@ -327,8 +328,8 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
           </div>
           <div className="side-section">
             <h3>まとめ資料</h3>
-            <Link href={`/requests/${r.id}/summary`}>スライドで見る</Link>
-            <p className="muted" style={{ marginTop: 4 }}>話し合いや印刷 (PDF) 用</p>
+            <PresentLink requestId={r.id}>スライドで見る</PresentLink>
+            <p className="muted" style={{ marginTop: 4 }}>全画面で投影します。印刷 (PDF) は投影を終えた画面からできます</p>
           </div>
           {r.status === 'draft' && (
             <div className="side-section">

@@ -13,8 +13,10 @@ import Markdown from '@/components/Markdown';
 
 
 /** 申請内容を家族会議・印刷向けのスライドにまとめる */
-export default async function SummaryPage(props: { params: Promise<{ id: string }> }) {
+export default async function SummaryPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ present?: string }> }) {
   const params = await props.params;
+  // ?present=1 (詳細の「スライドで見る」) なら、開いてすぐ投影する
+  const { present } = await props.searchParams;
   await requireUser();
   const d = await getRequestOr404(params.id);
   const { request: r } = d;
@@ -30,7 +32,7 @@ export default async function SummaryPage(props: { params: Promise<{ id: string 
       <div className="no-print" style={{ marginBottom: 12 }}>
         <Link href={`/requests/${r.id}`} className="small">← 稟議に戻る</Link>
       </div>
-      <SlideDeck titles={TITLES}>
+      <SlideDeck titles={TITLES} autoPresent={present === '1'}>
         <div className="slide-cover" style={productPreview?.has_image ? { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 38%', gap: 32, alignItems: 'center' } : undefined}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="eyebrow">{t.eyebrow} · {d.family_name}</div>
