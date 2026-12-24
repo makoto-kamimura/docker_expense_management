@@ -488,6 +488,21 @@ CREATE INDEX IF NOT EXISTS idx_ai_polish_runs_user ON ai_polish_runs(user_id, cr
 -- 起動したときに残っている running は、前のプロセスで止まったもの。失敗にして回数から外す
 UPDATE ai_polish_runs SET status = 'failed', finished_at = now() WHERE status = 'running';
 
+-- 「AI で整える」の案 (ID は実行の ID)。申請者がレビューを依頼するまで残し、依頼したら消す。
+-- 押したときに result が NULL の行を入れ、できあがったら埋める (失敗したら消す)。
+-- まだ保存していない稟議で作った案は request_id が NULL で、下書きを保存したときに結び付ける
+CREATE TABLE IF NOT EXISTS ai_proposals (
+    id         UUID PRIMARY KEY,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request_id UUID REFERENCES purchase_requests(id) ON DELETE CASCADE,
+    result     JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ai_proposals_request ON ai_proposals(request_id);
+CREATE INDEX IF NOT EXISTS idx_ai_proposals_user ON ai_proposals(user_id);
+-- 途中で止まったものと、下書きに結び付かないまま 1 日たったものを消す
+DELETE FROM ai_proposals WHERE result IS NULL OR (request_id IS NULL AND created_at < now() - interval '1 day');
+
 CREATE OR REPLACE TRIGGER trg_families_updated_at BEFORE UPDATE ON families
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_users_updated_at BEFORE UPDATE ON users

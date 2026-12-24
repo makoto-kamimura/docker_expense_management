@@ -13,7 +13,7 @@ use crate::{
         chores,
         labels::{labels_of, replace_labels},
         notifications::{self, notify, Notify, Parties},
-        request_types,
+        polish, request_types,
     },
     previews, push,
     models::{
@@ -268,8 +268,14 @@ pub(crate) async fn build_detail(state: &AppState, me: &Member, request: Purchas
     let requester_contributions = chores::contributions(&state.db, request.family_id, request.requester_id).await?;
     let labels = labels_of(state, id).await?;
     let my_turn = is_my_turn(&state.db, me, id).await?;
+    let proposal = if request.status == RequestStatus::Draft && request.requester_id == me.id {
+        polish::saved(&state.db, id).await?
+    } else {
+        None
+    };
     Ok(RequestDetail {
         my_turn,
+        proposal,
         labels,
         requester_contributions,
         previews,
@@ -342,7 +348,10 @@ pub async fn list_items(state: &AppState, me: &Member, q: &ListQuery) -> ApiResu
     );
     b.push_bind(me.id).push(") ORDER BY p.created_at LIMIT ").push(LINKED_CHILDREN_LIMIT.to_string());
     b.push(") x), '[]'::json) AS children, (SELECT COUNT(*) FROM purchase_requests p WHERE p.parent_id = r.id AND (p.status <> 'draft' OR p.requester_id = ");
-    b.push_bind(me.id).push(")) AS children_count, ");
+    b.push_bind(me.id).push(")) AS children_count, (r.status = 'draft' AND r.requester_id = ");
+    b.push_bind(me.id).push(
+        " AND EXISTS (SELECT 1 FROM ai_proposals ap WHERE ap.request_id = r.id AND ap.result IS NOT NULL)) AS has_proposal, ",
+    );
     push_filter(&mut b, me, MY_TURN);
     b.push(" AS my_turn, ");
     push_filter(&mut b, me, VIEWER_ROLE);
@@ -637,6 +646,9 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
         replace_labels(&mut tx, me.family_id, id, label_ids).await?;
     }
     replace_alternatives(&mut tx, id, &input.alternatives).await?;
+    if let Some(proposal_id) = input.proposal_id {
+        polish::link(&mut tx, me.id, id, proposal_id).await?;
+    }
     let mut meta = json!({});
     with_via(&mut meta, via);
     log_activity(&mut *tx, id, me.id, "created", meta).await?;
@@ -782,6 +794,9 @@ pub async fn update_request(state: &AppState, me: &Member, id: Uuid, mut input: 
     .await?;
     replace_reviewers(&mut tx, me, id, &input.reviewer_ids).await?;
     replace_alternatives(&mut tx, id, &input.alternatives).await?;
+    if let (Some(proposal_id), RequestStatus::Draft) = (input.proposal_id, old.status) {
+        polish::link(&mut tx, me.id, id, proposal_id).await?;
+    }
     if let Some(label_ids) = &input.label_ids {
         let before: Vec<String> = labels_of(state, id).await?.into_iter().map(|l| l.name).collect();
         let (added, removed) = replace_labels(&mut tx, me.family_id, id, label_ids).await?;
@@ -954,6 +969,11 @@ pub async fn submit(
 
     let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE purchase_requests SET status = 'submitted', submitted_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    // 「AI で整える」の案は、依頼したら役目を終えるので消す (画面は、対応したかを先に確かめる。README 8.9 節)
+    sqlx::query("DELETE FROM ai_proposals WHERE request_id = $1")
         .bind(id)
         .execute(&mut *tx)
         .await?;

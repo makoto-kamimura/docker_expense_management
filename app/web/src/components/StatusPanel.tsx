@@ -1,11 +1,12 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { requestActionAction } from '@/lib/actions';
 import { money } from '@/lib/format';
 import { KIND_TEXT, actorOf, type RequestDetail } from '@/lib/types';
 import ConfirmButton from './ConfirmButton';
 import Markdown from './Markdown';
+import ProposalDialog from './ProposalDialog';
 import Octicon, { type IconName } from './Octicon';
 
 type Action = 'submit' | 'approve' | 'reject' | 'merge' | 'close' | 'reopen';
@@ -18,6 +19,7 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
   const [comment, setComment] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const proposalDialog = useRef<HTMLDialogElement>(null);
   const price = money(r.price, r.currency);
   const isRequester = r.requester_id === meId;
   const reviewerNames = reviewers.map((x) => x.name).join('、') || '(未指定)';
@@ -79,12 +81,24 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
       <Panel icon="pr-draft" color="gray" title="この稟議は下書きです" sub="グループにはまだ見えていません。内容を確認してレビューを依頼しましょう。">
         {errorBox}
         {p.can_edit && !p.can_submit && <p className="muted">レビューを依頼するには、レビュアーを1人以上選んでください。</p>}
+        {detail.proposal && (
+          <p className="muted"><Octicon name="bulb" size={14} /> AI の提案があります。編集画面で見られます（レビューを依頼すると消えます）。</p>
+        )}
         <div className="actions">
           {p.can_edit && <Link className="btn" href={`/requests/${r.id}/edit`}>編集</Link>}
-          {p.can_submit && <button className="btn-primary" disabled={pending} onClick={() => run('submit')}>プッシュ&プルリクエスト(レビュー依頼)</button>}
+          {p.can_submit && (
+            <button
+              className="btn-primary"
+              disabled={pending}
+              onClick={() => (detail.proposal ? proposalDialog.current?.showModal() : run('submit'))}
+            >
+              プッシュ&プルリクエスト(レビュー依頼)
+            </button>
+          )}
           {/* レビュアーがまだいないときは、ボタンの代わりに編集画面へ案内する */}
           {p.can_edit && !p.can_submit && <Link className="btn btn-primary" href={`/requests/${r.id}/edit`}>レビュアーを選んで依頼する</Link>}
         </div>
+        <ProposalDialog ref={proposalDialog} disabled={pending} onOk={() => run('submit')} />
       </Panel>
     );
   }

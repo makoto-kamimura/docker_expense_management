@@ -8,6 +8,7 @@ import {
   type Attachment,
   type Label,
   type Member,
+  type AiProposal,
   type PolishHintField,
   type PolishQuota,
   type RequestType,
@@ -16,6 +17,7 @@ import Attachments from './Attachments';
 import { ACCEPT, MAX_FILE_BYTES } from './AttachmentUpload';
 import LabelChip from './LabelChip';
 import Markdown from './Markdown';
+import ProposalDialog from './ProposalDialog';
 import { PolishButton, PolishHintIcon, PolishReview, usePolish, type PolishAdoption } from './PolishPanel';
 
 export interface AlternativeDraft {
@@ -57,6 +59,7 @@ export default function RequestForm({
   currency,
   canSubmit = true,
   polish = null,
+  proposal = null,
 }: {
   /** 直す稟議の ID。なければ新しく作る */
   requestId?: string;
@@ -75,6 +78,8 @@ export default function RequestForm({
   canSubmit?: boolean;
   /** 「AI で整える」の今月の回数。null なら出さない (サーバーで使えないか、この人が使えない。README 8.9 節) */
   polish?: PolishQuota | null;
+  /** 下書きに残っている AI の案 */
+  proposal?: AiProposal | null;
 }) {
   const [alternatives, setAlternatives] = useState<AlternativeDraft[]>(defaults?.alternatives ?? []);
   const [reviewers, setReviewers] = useState<string[]>(defaults?.reviewer_ids ?? []);
@@ -157,7 +162,11 @@ export default function RequestForm({
       );
     }
   };
-  const polishState = usePolish(collectForPolish, polish);
+  const polishState = usePolish(collectForPolish, polish, () => savedId.current, proposal);
+  // AI の提案が残っているときは、対応したかを確かめてからレビューを依頼する
+  const proposalDialog = useRef<HTMLDialogElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const proposalChecked = useRef(false);
   // AI が挙げた「書き足すと良いこと」を、欄の名前の横に出す (README 8.9 節)
   const hint = (field: PolishHintField, label: string) => (
     <PolishHintIcon hints={polishState.hints} fields={[field]} label={label} />
@@ -184,7 +193,13 @@ export default function RequestForm({
             window.scrollTo({ top: 0, behavior: 'smooth' });
             return;
           }
+          if (polishState.proposal && !proposalChecked.current) {
+            proposalDialog.current?.showModal();
+            return;
+          }
         }
+        proposalChecked.current = false;
+        if (polishState.proposalId) fd.set('proposal_id', polishState.proposalId);
         fd.set(
           'alternatives_json',
           JSON.stringify(
@@ -467,7 +482,7 @@ export default function RequestForm({
         </div>
       </div>
 
-      {polish && (
+      {(polish || polishState.proposal) && (
         <PolishReview
           polish={polishState}
           onAdopt={adoptPolish}
@@ -483,11 +498,21 @@ export default function RequestForm({
         {polish && <PolishButton polish={polishState} />}
         <button type="submit" value="save" disabled={pending}>{canSubmit ? 'コミット(下書き保存)' : 'コミット(変更を保存)'}</button>
         {canSubmit && (
-          <button type="submit" value="submit" className="btn-primary" disabled={pending}>
+          <button ref={submitButton} type="submit" value="submit" className="btn-primary" disabled={pending}>
             {pending ? '保存中…' : 'プッシュ&プルリクエスト(レビュー依頼)'}
           </button>
         )}
       </div>
+      {canSubmit && (
+        <ProposalDialog
+          ref={proposalDialog}
+          disabled={pending}
+          onOk={() => {
+            proposalChecked.current = true;
+            formRef.current?.requestSubmit(submitButton.current);
+          }}
+        />
+      )}
     </form>
   );
 }

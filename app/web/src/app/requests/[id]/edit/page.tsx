@@ -37,6 +37,7 @@ export default async function EditRequestPage(props: { params: Promise<{ id: str
         defaults={draftFromDetail(d)}
         canSubmit={r.status === 'draft'}
         polish={r.status === 'draft' ? polish : null}
+        proposal={d.proposal}
       />
     </div>
   );

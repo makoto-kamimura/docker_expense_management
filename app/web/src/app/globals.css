@@ -854,6 +854,9 @@ a.label-chip:hover { text-decoration: none; filter: brightness(0.95); }
 .polish-new-tag { display: inline-block; margin-right: 6px; padding: 0 6px; font-size: 11px; border-radius: 999px; border: 1px solid var(--accent-border); color: var(--accent-emphasis); }
 @media (max-width: 720px) { .polish-grid { grid-template-columns: 1fr; } }
 .polish-running { display: flex; align-items: center; gap: 12px; }
+/* 残っている AI の提案 (開き直すボタンと、一覧の印) */
+.polish-saved { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.req-proposal { color: var(--attention); font-size: 12px; white-space: nowrap; }
 /* 処理中のグルグル */
 .spinner { display: inline-block; flex: none; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent-emphasis); border-radius: 50%; vertical-align: -2px; animation: spin .8s linear infinite; }
 .spinner-lg { width: 24px; height: 24px; border-width: 3px; }
