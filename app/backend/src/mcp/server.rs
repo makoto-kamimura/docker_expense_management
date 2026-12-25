@@ -79,12 +79,11 @@ pub fn metadata_url(resource_url: &str) -> Option<String> {
     Some(format!("{origin}/.well-known/oauth-protected-resource{path}"))
 }
 
-fn client_ip(headers: &HeaderMap) -> String {
+pub fn client_ip(headers: &HeaderMap) -> Option<String> {
     header_str(headers, "x-real-ip")
         .or_else(|| header_str(headers, "x-forwarded-for").and_then(|v| v.split(',').next()))
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "unknown".into())
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +188,7 @@ pub async fn handle(state: &AppState, headers: &HeaderMap, body: &[u8]) -> Respo
     }
 
     // 認証の失敗が続く接続元は止める
-    let ip_key = format!("mcp:authfail:{}", client_ip(headers));
+    let ip_key = format!("mcp:authfail:{}", client_ip(headers).as_deref().unwrap_or("unknown"));
     if let Some(retry) = limits::exceeded(&ip_key, 20, 600) {
         let mut res = error(&id, RATE_LIMITED, "認証の失敗が続いています。しばらく待ってから使ってください", StatusCode::TOO_MANY_REQUESTS, None);
         res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(retry));

@@ -3,6 +3,7 @@ mod config;
 mod error;
 mod handlers;
 mod live;
+mod login_throttle;
 mod mcp;
 mod migrate;
 mod models;
