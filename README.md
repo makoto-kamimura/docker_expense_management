@@ -893,7 +893,7 @@ docker_expense_management/
 | `nginx` | nginx:1.30-alpine | 3100 | 入り口。`/api/` を backend、それ以外を web に振り分ける（本文の上限 12MB） |
 | `web` | `platform/web/Dockerfile` | 3000 | Next.js |
 | `backend` | `platform/backend/Dockerfile` | 8082（コンテナ内は 8080） | API。Tesseract を含む |
-| `db` | postgres:16-alpine | 5432 | データベース |
+| `db` | postgres:16.16-alpine3.24 | 5432 | データベース |
 
 | ボリューム | 内容 |
 |---|---|
