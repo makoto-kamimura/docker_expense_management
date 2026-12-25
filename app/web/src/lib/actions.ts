@@ -1,6 +1,6 @@
 'use server';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { ApiError, apiFetch, getApiBase, myTranscripts, voiceStatus } from './api';
@@ -31,9 +31,11 @@ export async function loginAction(formData: FormData): Promise<Result> {
   const email = String(formData.get('email') ?? '');
   const password = String(formData.get('password') ?? '');
   try {
+    // API がログインの失敗を接続元ごとに数えられるよう、前段のプロキシが付けた接続元を渡す
+    const ip = (await headers()).get('x-real-ip');
     const res = await fetch(`${getApiBase()}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(ip ? { 'X-Real-IP': ip } : {}) },
       body: JSON.stringify({ email, password }),
       cache: 'no-store',
     });

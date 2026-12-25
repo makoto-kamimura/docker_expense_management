@@ -14,6 +14,8 @@ use crate::{
         request_types,
         family::{family_info, generate_invite_code},
     },
+    login_throttle::LoginThrottle,
+    mcp::server::client_ip,
     models::{AuthResp, LoginReq, MeResp, MeUpdate, Member, RegisterReq, User},
     state::AppState,
 };
@@ -98,6 +100,7 @@ pub async fn register(
 
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<LoginReq>,
 ) -> ApiResult<Json<AuthResp>> {
     let user: Option<User> =
@@ -105,14 +108,24 @@ pub async fn login(
             .bind(req.email.trim())
             .fetch_optional(&state.db)
             .await?;
+    let throttle = LoginThrottle::new(user.as_ref().map(|u| u.id), &req.email, client_ip(&headers).as_deref());
+    if let Some(wait) = throttle.retry_after() {
+        return Err(ApiError::TooManyRequests(format!(
+            "ログインの失敗が続いています。{}分ほど待ってから、もう一度お試しください",
+            wait.div_ceil(60)
+        )));
+    }
     let Some(user) = user else {
         // 利用者がいるときと同じだけの計算をしてから断る
         hash_password("dummy")?;
+        throttle.fail();
         return Err(ApiError::Unauthorized);
     };
     if !verify_password(&req.password, &user.password_hash)? {
+        throttle.fail();
         return Err(ApiError::Unauthorized);
     }
+    throttle.succeed();
     // 家族に所属していないユーザーはログインさせない
     let member = load_member(&state, user.id).await?.ok_or(ApiError::Unauthorized)?;
     // 「SSO だけ」にした人は、パスワードが正しくても SSO へ案内する
