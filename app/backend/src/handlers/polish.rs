@@ -11,14 +11,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anthropic::types::{
-    beta::messages::{
-        BetaAllowedCaller, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaStopReason,
-        BetaThinkingConfigAdaptive, BetaTool, BetaToolChoiceAuto, BetaUserLocation, BetaWebSearchTool20260318,
-        BetaWebSearchToolResultBlockContent,
-        MessageCreateParams,
+use anthropic::{
+    error::ErrorCode,
+    types::{
+        beta::messages::{
+            BetaAllowedCaller, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig,
+            BetaStopReason, BetaThinkingConfigAdaptive, BetaTool, BetaToolChoiceAuto, BetaUserLocation, BetaWebSearchTool20260318,
+            BetaWebSearchToolResultBlockContent, MessageCreateParams,
+        },
+        messages::Model,
     },
-    messages::Model,
+    ApiErrorKind, CallError, StreamError,
 };
 use axum::{
     extract::{Path, State},
@@ -416,7 +419,7 @@ pub async fn start(
             }
             Err(e) => {
                 tracing::warn!(user = %who, job = %id, secs, turns, searches, input_tokens, output_tokens, "polish failed: {e:#}");
-                set_state(id, JobState::Failed(e.to_string()));
+                set_state(id, JobState::Failed(failure_message(&e)));
             }
         }
     });
@@ -605,6 +608,48 @@ struct Usage {
     input_tokens: i64,
     output_tokens: i64,
     searches: i64,
+}
+
+const FAILED: &str = "AI で整えられませんでした。時間をおいて、もう一度お試しください";
+const TIMED_OUT: &str = "時間内に AI の返答がそろいませんでした。もう一度お試しください";
+/// 上限は協定世界時の月初めに戻る (日本時間では 1 日の 9 時)
+const SPEND_LIMIT: &str = "今月の AI の利用が上限に達しました。来月またお試しください（毎月 1 日の朝 9 時ごろに再開します）";
+
+/// 失敗したときに画面に出す文。このファイルで書いた文 (`bail!`) はそのまま出し、
+/// API や通信のエラーは英語で細かい情報も入るので、決まった文に置き換える (元の文はログに残す)
+fn failure_message(e: &anyhow::Error) -> String {
+    if let Some(m) = e.downcast_ref::<&'static str>() {
+        return (*m).into();
+    }
+    if let Some(m) = e.downcast_ref::<String>() {
+        return m.clone();
+    }
+    // 送るときのエラーと、返答を受け取っている途中のエラーは型が違う
+    let message = match (e.downcast_ref::<CallError>(), e.downcast_ref::<StreamError>()) {
+        (Some(CallError::Api(e)), _) => message_for(e.kind(), e.error_code(), e.message()),
+        (_, Some(StreamError::Event(e))) => message_for(e.kind(), e.error_code(), e.message()),
+        (Some(CallError::Timeout(_)), _) | (_, Some(StreamError::Timeout(_))) => TIMED_OUT,
+        _ => FAILED,
+    };
+    message.into()
+}
+
+fn message_for(kind: ApiErrorKind, code: Option<&ErrorCode>, message: Option<&str>) -> &'static str {
+    // 運用者が決めた月の上限は 400 で、専用のコードがないので文の始まりで見分ける。アカウントの段階ごとの上限は 429 で、コードが付く
+    let own_limit = kind == ApiErrorKind::BadRequest && message.is_some_and(|m| m.starts_with("You have reached your specified "));
+    if own_limit || code == Some(&ErrorCode::EnforcedSpendLimitReached) {
+        return SPEND_LIMIT;
+    }
+    match kind {
+        ApiErrorKind::Authentication | ApiErrorKind::PaymentRequired | ApiErrorKind::PermissionDenied => {
+            "AI の設定に問題があります。サーバーの運用者に知らせてください"
+        }
+        ApiErrorKind::RateLimit | ApiErrorKind::Overloaded | ApiErrorKind::ServiceUnavailable => {
+            "AI のサービスが混み合っています。時間をおいて、もう一度お試しください"
+        }
+        ApiErrorKind::RequestTimeout | ApiErrorKind::GatewayTimeout => TIMED_OUT,
+        _ => FAILED,
+    }
 }
 
 /// 案を作る。比較の対象が付かなければ 1 回だけ調べ直させ、それでもなければ、そのことを書き足すと良いことに挙げる
@@ -938,6 +983,54 @@ mod tests {
 
     fn input(v: Value) -> PolishInput {
         serde_json::from_value(v).unwrap()
+    }
+
+    /// 決まったエラーを返すだけの相手に、実際の呼び出し方で送ったときに画面に出る文
+    async fn message_when_api_returns(status: u16, error: Value) -> String {
+        use axum::{http::StatusCode, routing::post, Json, Router};
+        let reply = (StatusCode::from_u16(status).unwrap(), Json(json!({ "type": "error", "error": error, "request_id": "req_test" })));
+        let app = Router::new().route("/v1/messages", post(move || async move { reply }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let client = anthropic::Client::builder().api_key("test").base_url(url).max_retries(0).build().unwrap();
+        let e = run(&client, &filled(json!({})), "JPY", &mut Usage::default()).await.err().unwrap();
+        failure_message(&e)
+    }
+
+    #[tokio::test]
+    async fn api_errors_are_shown_in_japanese() {
+        let limit = |m: &str| json!({ "type": "invalid_request_error", "message": m });
+        for m in [
+            "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+            "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+        ] {
+            assert_eq!(message_when_api_returns(400, limit(m)).await, SPEND_LIMIT);
+        }
+        let tier = json!({ "type": "rate_limit_error", "message": "You have reached your API usage limits", "details": { "error_code": "enforced_spend_limit_reached" } });
+        assert_eq!(message_when_api_returns(429, tier).await, SPEND_LIMIT);
+
+        // ほかのエラーは上限と取り違えず、英語の文も出さない
+        for (status, kind, expected) in [
+            (400, "invalid_request_error", FAILED),
+            (401, "authentication_error", "AI の設定に問題があります。サーバーの運用者に知らせてください"),
+            (429, "rate_limit_error", "AI のサービスが混み合っています。時間をおいて、もう一度お試しください"),
+            (500, "api_error", FAILED),
+            (504, "timeout_error", TIMED_OUT),
+            (529, "overloaded_error", "AI のサービスが混み合っています。時間をおいて、もう一度お試しください"),
+        ] {
+            let error = json!({ "type": kind, "message": "Something went wrong" });
+            assert_eq!(message_when_api_returns(status, error).await, expected, "{status}");
+        }
+    }
+
+    #[test]
+    fn own_messages_are_shown_as_they_are() {
+        assert_eq!(failure_message(&anyhow::anyhow!("AI がこの内容を扱えませんでした")), "AI がこの内容を扱えませんでした");
+        let n = 3;
+        assert_eq!(failure_message(&anyhow::anyhow!("{n} 回失敗しました")), "3 回失敗しました");
+        let other: anyhow::Error = serde_json::from_str::<Value>("{").unwrap_err().into();
+        assert_eq!(failure_message(&other), FAILED);
     }
 
     #[test]
