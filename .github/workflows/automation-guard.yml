@@ -32,7 +32,7 @@ jobs:
             -e '(^|/)(Cargo\.toml|Cargo\.lock|package\.json|package-lock\.json)$' \
             -e '^app/backend/src/(migrate|auth|oidc)\.rs$' \
             -e '^app/backend/src/handlers/(auth|sso)\.rs$' \
-            -e '^app/web/src/middleware\.ts$' \
+            -e '^app/web/src/(proxy|middleware)\.ts$' \
             -e '^app/web/src/lib/(auth-cookie|session|sso-auth)\.ts$' \
             || true)"
           if [ -n "$bad" ]; then

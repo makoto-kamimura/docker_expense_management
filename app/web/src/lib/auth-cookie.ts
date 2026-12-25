@@ -1,4 +1,4 @@
-/** ログインのトークンを入れる Cookie。サーバーアクションと middleware で同じ設定を使う */
+/** ログインのトークンを入れる Cookie。サーバーアクションと proxy で同じ設定を使う */
 export const COOKIE_NAME = 'token';
 
 export const COOKIE_OPTIONS = {
