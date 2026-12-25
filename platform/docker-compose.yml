@@ -43,6 +43,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_REQUIRE_MFA: ${OIDC_REQUIRE_MFA:-true}
       OIDC_DISPLAY_NAME: ${OIDC_DISPLAY_NAME:-SSO}
+      OIDC_SCOPE: ${OIDC_SCOPE:-openid email profile}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3100}
       OIDC_MOBILE_REDIRECT_PREFIXES: ${OIDC_MOBILE_REDIRECT_PREFIXES:-expense://,exp://}
       OIDC_LINK_DENY_EMAIL_DOMAINS: ${OIDC_LINK_DENY_EMAIL_DOMAINS:-example.com}
@@ -64,6 +65,8 @@ services:
       # 話し合いの録音の文字起こし (任意)。OpenAI の API キーがなければ「録音」のボタンは押せない
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-gpt-transcribe}
+      # 試験で送り先を変えるときだけ指定する
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       TRANSCRIBE_PER_MONTH: ${TRANSCRIBE_PER_MONTH:-10}
       TRANSCRIBE_TOTAL_PER_DAY: ${TRANSCRIBE_TOTAL_PER_DAY:-10}
     volumes:
