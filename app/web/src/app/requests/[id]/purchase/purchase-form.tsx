@@ -32,8 +32,8 @@ export default function PurchaseForm({
     rest.forEach((f) => dt.items.add(f));
     fileRef.current.files = dt.files;
   };
-  // 日本時間の今日
-  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  // 日本時間の今日 (開いたとき)
+  const [today] = useState(() => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10));
 
   return (
     <form
