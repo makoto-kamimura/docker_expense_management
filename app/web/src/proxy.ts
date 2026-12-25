@@ -17,7 +17,7 @@ function issuedAt(token: string): number | null {
 }
 
 /** 使っている間はログインを延ばす (最後に使ってから14日・ログインから30日まで) */
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const token = req.cookies.get(COOKIE_NAME)?.value;
   if (!token) return NextResponse.next();
   const iat = issuedAt(token);
