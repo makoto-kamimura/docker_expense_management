@@ -48,34 +48,6 @@ function filePart(uri: string, name: string, type: string): Blob {
   return { name, type, bytes: () => new File(uri).bytes() } as unknown as Blob;
 }
 
-export interface OcrResult {
-  amount_jpy: number | null;
-  incurred_on: string | null;
-  raw_text: string;
-}
-
-// レシート画像を /ocr に multipart で送り、推定した金額・日付を受け取る。
-// FormData 送信時は Content-Type を自分で設定しない（boundary は fetch が付与）。
-export async function ocrReceipt(uri: string): Promise<OcrResult> {
-  const token = await getToken();
-  const name = uri.split('/').pop() ?? 'receipt.jpg';
-  const ext = /\.(\w+)$/.exec(name)?.[1]?.toLowerCase() ?? 'jpg';
-  const type = ext === 'png' ? 'image/png' : 'image/jpeg';
-
-  const form = new FormData();
-  form.append('file', filePart(uri, name, type));
-
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(`${API_URL}/ocr`, { method: 'POST', headers, body: form });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `${res.status}`);
-  }
-  return (await res.json()) as OcrResult;
-}
-
 /** 画像/PDF を申請に添付する (kind: evidence = 資料, receipt = 購入後のレシート) */
 export async function uploadAttachment(
   requestId: string,

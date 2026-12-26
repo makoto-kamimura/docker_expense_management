@@ -63,7 +63,7 @@ describe('ファイルの送信', () => {
 
   beforeEach(() => {
     vi.stubGlobal('FormData', NativeFormData);
-    fetchMock.mockResolvedValue(json(200, { amount_jpy: 100 }));
+    fetchMock.mockResolvedValue(json(200));
   });
 
   it('添付は、名前と種類を付けて中身を送る', async () => {
@@ -73,14 +73,6 @@ describe('ファイルの送信', () => {
     expect(body).toContain('name="file"; filename="estimate.pdf"');
     expect(body).toContain('content-type: application/pdf');
     expect(body).toContain('中身:file:///tmp/0A1B');
-  });
-
-  it('レシートの画像も同じ形で送る', async () => {
-    const { ocrReceipt } = await import('./api');
-    await expect(ocrReceipt('file:///tmp/receipt.png')).resolves.toEqual({ amount_jpy: 100 });
-    const body = await sent();
-    expect(body).toContain('content-type: image/png');
-    expect(body).toContain('中身:file:///tmp/receipt.png');
   });
 });
 
