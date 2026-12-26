@@ -1,7 +1,14 @@
+import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ store: new Map<string, string>(), replace: vi.fn() }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { hostUri: '192.0.2.10:8081' } } }));
+vi.mock('expo-file-system', () => ({
+  File: class {
+    constructor(private uri: string) {}
+    bytes = async () => new TextEncoder().encode(`中身:${this.uri}`);
+  },
+}));
 vi.mock('expo-secure-store', () => ({
   getItemAsync: async (k: string) => h.store.get(k) ?? null,
   setItemAsync: async (k: string, v: string) => void h.store.set(k, v),
@@ -34,6 +41,46 @@ describe('接続先', () => {
   it('環境変数を優先し、末尾の / を除く', async () => {
     vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', 'https://api.example.com/api/');
     expect((await import('./api')).apiBaseUrl()).toBe('https://api.example.com/api');
+  });
+});
+
+describe('ファイルの送信', () => {
+  /** React Native の FormData と同じく、渡した値をそのまま持つ (Node のものは、ファイルでない値を文字にする) */
+  class NativeFormData {
+    parts: [string, unknown][] = [];
+    append(name: string, value: unknown) {
+      this.parts.push([name, value]);
+    }
+    entries() {
+      return this.parts;
+    }
+  }
+  /** アプリの fetch (Expo) が実際に送る本文にする。送れない形なら例外になる */
+  const sent = async () => {
+    const { body } = await convertFormDataAsync(fetchMock.mock.calls[0][1]?.body as FormData);
+    return new TextDecoder().decode(body);
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('FormData', NativeFormData);
+    fetchMock.mockResolvedValue(json(200, { amount_jpy: 100 }));
+  });
+
+  it('添付は、名前と種類を付けて中身を送る', async () => {
+    const { uploadAttachment } = await import('./api');
+    await uploadAttachment('r1', 'evidence', { uri: 'file:///tmp/0A1B', name: 'estimate.pdf' });
+    const body = await sent();
+    expect(body).toContain('name="file"; filename="estimate.pdf"');
+    expect(body).toContain('content-type: application/pdf');
+    expect(body).toContain('中身:file:///tmp/0A1B');
+  });
+
+  it('レシートの画像も同じ形で送る', async () => {
+    const { ocrReceipt } = await import('./api');
+    await expect(ocrReceipt('file:///tmp/receipt.png')).resolves.toEqual({ amount_jpy: 100 });
+    const body = await sent();
+    expect(body).toContain('content-type: image/png');
+    expect(body).toContain('中身:file:///tmp/receipt.png');
   });
 });
 

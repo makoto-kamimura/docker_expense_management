@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { Linking } from 'react-native';
 import { router } from 'expo-router';
@@ -40,6 +41,14 @@ export async function clearToken() {
   await SecureStore.deleteItemAsync(TOKEN_KEY);
 }
 
+/**
+ * FormData に入れるファイル。Expo SDK 58 の fetch は、React Native の { uri, name, type } の形を送れず、
+ * 中身を読める形 (bytes) を求める。
+ */
+function filePart(uri: string, name: string, type: string): Blob {
+  return { name, type, bytes: () => new File(uri).bytes() } as unknown as Blob;
+}
+
 export interface OcrResult {
   amount_jpy: number | null;
   incurred_on: string | null;
@@ -55,8 +64,7 @@ export async function ocrReceipt(uri: string): Promise<OcrResult> {
   const type = ext === 'png' ? 'image/png' : 'image/jpeg';
 
   const form = new FormData();
-  // React Native の FormData はファイルを { uri, name, type } で受け付ける
-  form.append('file', { uri, name, type } as unknown as Blob);
+  form.append('file', filePart(uri, name, type));
 
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -85,7 +93,7 @@ export async function uploadAttachment(
     : ext === 'pdf' ? 'application/pdf'
     : 'image/jpeg';
   const form = new FormData();
-  form.append('file', { uri: file.uri, name, type: file.mimeType ?? guessed } as unknown as Blob);
+  form.append('file', filePart(file.uri, name, file.mimeType ?? guessed));
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${API_URL}/requests/${requestId}/attachments?kind=${kind}`, {
