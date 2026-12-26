@@ -1,13 +1,14 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
-import { apiFetch, choreImageUrl, getToken } from '@/api';
+import { router } from 'expo-router';
+import { apiFetch, choreImageUrl } from '@/api';
 import { Avatar, Button, C, Card, s } from '@/components/ui';
 import { NotificationButton } from '@/components/NotificationButton';
 import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
 import { CHORE_PERIOD_TABS, choreScheduleLabel, choreTimeTotalLabel, filterByPeriod, periodProgressLabel, type ChorePeriodTab } from '@/format';
 import type { ChoresResp, ChoreStatus } from '@/types';
 import { NEXT_THEME, THEME_LABEL, setThemeMode, useTheme } from '@/theme';
+import { useChores } from '@/useChores';
 
 type Filter = 'todo' | 'done' | 'all';
 const FILTERS: { key: Filter; label: string }[] = [
@@ -21,19 +22,13 @@ const SEARCH_FROM = 6;
 /** 家事のコミット (Web の /chores と同じ内容。項目の管理は Web の設定画面で行う) */
 export default function ChoresScreen() {
   const { mode: theme } = useTheme();
-  const [d, setD] = useState<ChoresResp | null>(null);
+  const { d, setD, token } = useChores();
   const [busy, setBusy] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   // 最初は「まだ」を表示して、自分がこれからコミットする家事を見つけやすくする
   const [filter, setFilter] = useState<Filter>('todo');
   // 推奨頻度 (毎日 / 週 / 月) で表示を切り替える。タブごとに、その家事をすべてクリアすると自動でプッシュしてトロフィーを取る
   const [period, setPeriod] = useState<ChorePeriodTab>('all');
   const [query, setQuery] = useState('');
-
-  useFocusEffect(useCallback(() => {
-    getToken().then(setToken);
-    apiFetch<ChoresResp>('/chores').then(setD).catch((e) => Alert.alert('読み込めませんでした', (e as Error).message));
-  }, []));
 
   if (!d) return <View style={s.center}><ActivityIndicator /></View>;
   const active = d.chores.filter((c) => !c.archived);

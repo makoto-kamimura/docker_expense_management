@@ -1,24 +1,17 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { apiFetch, choreImageUrl, getToken } from '@/api';
+import { ActivityIndicator, Image, ScrollView, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { choreImageUrl } from '@/api';
 import { C, Card, s } from '@/components/ui';
-import type { ChoresResp } from '@/types';
 import { choreScheduleLabel } from '@/format';
 import { useTheme } from '@/theme';
+import { useChores } from '@/useChores';
 import LinkedText from '@/components/LinkedText';
 
 /** 家事の「きれいな状態の見本」(見るだけ。画像の追加・編集は Web で行う) */
 export default function ChoreDetailScreen() {
   useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [d, setD] = useState<ChoresResp | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-
-  useFocusEffect(useCallback(() => {
-    getToken().then(setToken);
-    apiFetch<ChoresResp>('/chores').then(setD).catch((e) => Alert.alert('読み込めませんでした', (e as Error).message));
-  }, []));
+  const { d, token } = useChores();
 
   if (!d) return <View style={s.center}><ActivityIndicator /></View>;
   const chore = d.chores.find((c) => c.id === id);
