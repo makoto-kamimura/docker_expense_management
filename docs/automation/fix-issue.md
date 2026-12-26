@@ -57,15 +57,17 @@
 1. `main` から `claude/issue-<番号>-<英小文字とハイフンの短い名前>` のブランチを作る。
 2. `bug` は、報告された動作を確かめる**失敗するテスト**を先に書き、失敗することを確かめる。テストの場所：
    API は `app/backend/src/` の `#[cfg(test)]`。
-   Web とモバイルにはテストの仕組みがないので、型チェックと lint で確かめる（テストの仕組みは足さない）。
+   Web は `app/web/src/**/*.test.{ts,tsx}`、モバイルは `app/mobile/src/*.test.ts`（どちらも Vitest。テストは対象のファイルの隣に置く）。モバイルのテストは画面を描かず、計算・通信・保存の部品だけを確かめる。
+   Web とモバイルで同じ内容を保つファイルは、両方を同じように直す（`app/mobile/src/sameAsWeb.test.ts` が確かめる）。
+   見た目だけの変更など、テストで書けないものは、lint・型チェック・ビルドで確かめ、その旨を PR に書く。
 3. 直す。仕様と違う直し方をしない。
 4. `feature` は、同じ PR で `README.md`（仕様書）を直す：関係する節の仕様を書き換え、第23章の決定事項に `D<次の番号>` を足す。目次・節の番号を変えたら、番号を含むリンクも直す。
 5. 確かめる（すべて通るまで直す。手元で動かせないものは、PR の CI の結果で確かめる）。
 
    ```bash
    cd app/backend && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
-   cd app/web && npm ci && npm run lint && npx tsc --noEmit
-   cd app/mobile && npm ci && npx tsc --noEmit   # モバイルを変えたとき
+   cd app/web && npm ci && npm run lint && npx tsc --noEmit && npm test && npm run build
+   cd app/mobile && npm ci && npx tsc --noEmit && npm test   # モバイルを変えたとき
    ```
 
 6. コミットする。コミットメッセージは、このリポジトリの形（接頭辞のない日本語の文。`git log` で確かめる）にそろえる。例：`稟議の一覧で下書きだけを表示できるようにする`
@@ -77,7 +79,7 @@
 - 影響の大きいファイルの変更（CI の automation-guard でも止まる）
   - `.github/`、`platform/`、`docs/automation/`、`Dockerfile`
   - スキーマ：`app/backend/src/migrate.rs`
-  - 認証：`app/backend/src/auth.rs`、`app/backend/src/oidc.rs`、`app/backend/src/handlers/auth.rs`、`app/backend/src/handlers/sso.rs`、`app/web/src/middleware.ts`、`app/web/src/lib/auth-cookie.ts`、`app/web/src/lib/session.ts`、`app/web/src/lib/sso-auth.ts`
+  - 認証：`app/backend/src/auth.rs`、`app/backend/src/oidc.rs`、`app/backend/src/handlers/auth.rs`、`app/backend/src/handlers/sso.rs`、`app/web/src/proxy.ts`、`app/web/src/lib/auth-cookie.ts`、`app/web/src/lib/session.ts`、`app/web/src/lib/sso-auth.ts`
   - 依存：`Cargo.toml`、`Cargo.lock`、`package.json`、`package-lock.json`
 - 差分が 500 行を超える変更
 - テストを消したり、弱めたりする変更
