@@ -318,12 +318,6 @@ input[type=checkbox], input[type=radio] { width: auto; min-height: 0; box-shadow
 .notif-unread { background: var(--accent-subtle); }
 .notif-unread > svg { color: var(--accent); }
 .turn-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--attention); background: var(--attention-subtle); border: 1px solid var(--attention-border); }
-.icon-open { color: var(--open-fg); }
-.icon-draft { color: var(--muted); }
-.icon-approved { color: var(--accent); }
-.icon-merged { color: var(--done); }
-.icon-done { color: var(--complete-fg); }
-.icon-closed { color: var(--closed); }
 .label { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid transparent; line-height: 18px; background: var(--accent-subtle); color: var(--label-fg); }
 .label-muted { background: transparent; border-color: var(--border); color: var(--muted); }
 
@@ -473,7 +467,6 @@ tr.current td { background: var(--accent-subtle); font-weight: 600; }
 .live-toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); padding: 6px 16px; border: 0; border-radius: 999px; background: var(--accent-emphasis); color: #fff; font-weight: 600; box-shadow: 0 4px 12px var(--overlay-shadow); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .live-live .live-dot, .tl-new .box, .tl-new.tl-event { animation: none; } }
 @media (max-width: 600px) { .tl-day { margin-left: 0; } .talk-summary-links { margin-left: 0; } }
-.chip-sm { padding: 0 10px; font-size: 12px; line-height: 22px; }
 .comment-form { margin: 16px 0 0 -56px; display: flex; gap: 16px; }
 .comment-form .box { flex: 1; margin: 0; }
 @media (max-width: 600px) { .comment-form { margin-left: 0; } .comment-form > .avatar { display: none; } }
@@ -566,8 +559,6 @@ dialog.flow-guide { max-width: 1080px; }
 
 /* ダッシュボード */
 .stats { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 24px; }
-/* ダッシュボードの稟議の件数は横一列。幅が足りないときは、この行の中だけ横にスクロールする */
-.stats-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(132px, 1fr); gap: 12px; overflow-x: auto; }
 .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
 .stat .k { color: var(--muted); font-size: 12px; }
 .stat .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }

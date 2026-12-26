@@ -558,12 +558,6 @@ export function actorOf(d: Pick<RequestDetail, 'requester' | 'assignee'>): UserR
   return d.assignee ?? d.requester;
 }
 
-/** 詳細画面での自分の立場 */
-export function viewerRole(d: Pick<RequestDetail, 'requester' | 'reviewers'>, meId: string): ViewerRole {
-  if (d.requester.id === meId) return 'requester';
-  return d.reviewers.some((x) => x.id === meId) ? 'reviewer' : 'other';
-}
-
 export const DECISION_LABEL: Record<ReviewerDecision, string> = {
   pending: '未レビュー',
   approved: '承認',
