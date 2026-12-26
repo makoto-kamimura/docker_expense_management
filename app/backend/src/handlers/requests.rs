@@ -101,6 +101,8 @@ pub fn permissions(me: &Member, r: &PurchaseRequest, reviewers: &[Reviewer]) -> 
             || (is_requester && matches!(s, Approved | Merged) && has_approval_tasks),
         can_label: is_requester || is_reviewer,
         can_assign: (is_requester || is_reviewer || is_assignee) && !s.is_finished(),
+        // 結果が出た稟議からは、稟議を作れる人なら誰でも次の回を作れる (README 8.4 節)
+        can_branch: me.can_request && s.is_decided(),
     }
 }
 
@@ -234,9 +236,10 @@ pub(crate) async fn build_detail(state: &AppState, me: &Member, request: Purchas
             .await?;
     let timeline = timeline(state, id).await?;
     let permissions = permissions(me, &request, &reviewers);
-    const REF_SELECT: &str = "SELECT r.id, r.title, r.kind, r.type_id, r.status, u.name AS requester_name
+    const REF_SELECT: &str = "SELECT r.id, r.title, r.kind, r.type_id, r.status, u.name AS requester_name,
+                r.price, r.actual_price, r.currency, r.created_at
            FROM purchase_requests r JOIN users u ON u.id = r.requester_id";
-    // 分岐元・分岐先も、他人の下書きは見せない
+    // 前回・次回 (分岐元・分岐先) も、他人の下書きは見せない
     let parent: Option<RequestRef> = match request.parent_id {
         Some(pid) => sqlx::query_as(&format!(
             "{REF_SELECT} WHERE r.id = $1 AND r.family_id = $2 AND (r.status <> 'draft' OR r.requester_id = $3)"
@@ -500,17 +503,17 @@ const GRAPH_FINISHED: i64 = 10;
 /// 進行中の稟議の上限 (グラフが長くなりすぎないように)
 const GRAPH_OPEN_LIMIT: i64 = 50;
 
-/// 分岐のグラフ (README 8.6 節)。紐づいた稟議 (D43) をやめたので、どの枝も幹から出す (parent_id は返さない)。進行中 (下書き・申請/確認・承認・マージ) の稟議すべてと、
+/// 分岐のグラフ (README 8.6 節)。進行中 (下書き・申請/確認・承認・マージ) の稟議すべてと、
 /// 最近終わった (完了・見送り) 稟議を、作った順に返す。他人の下書きは入れない
 pub async fn graph(State(state): State<AppState>, AuthUser(me): AuthUser) -> ApiResult<Json<Vec<GraphBranch>>> {
     let mut rows: Vec<GraphBranch> = sqlx::query_as(
-        "(SELECT id, title, status, NULL::uuid AS parent_id, created_at, merged_at, purchased_at, closed_at
+        "(SELECT id, title, status, parent_id, created_at, merged_at, purchased_at, closed_at
             FROM purchase_requests r
            WHERE r.family_id = $1 AND (r.status <> 'draft' OR r.requester_id = $2)
              AND r.status IN ('draft', 'submitted', 'approved', 'merged')
            ORDER BY r.created_at DESC LIMIT $3)
          UNION ALL
-         (SELECT id, title, status, NULL::uuid AS parent_id, created_at, merged_at, purchased_at, closed_at
+         (SELECT id, title, status, parent_id, created_at, merged_at, purchased_at, closed_at
             FROM purchase_requests r
            WHERE r.family_id = $1 AND r.status IN ('purchased', 'closed')
            ORDER BY COALESCE(r.purchased_at, r.closed_at, r.updated_at) DESC LIMIT $4)",
@@ -604,10 +607,20 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
     let (type_id, kind) = request_types::resolve(&state.db, me.family_id, input.type_id, input.kind, None).await?;
     input.kind = kind;
     validate_input(&input)?;
-    // 紐づいた稟議 (分岐) は一旦やめた (README D43)。以前の分岐元・分岐先の記録は残す
-    if input.parent_id.is_some() {
-        return Err(ApiError::BadRequest("稟議の分岐は、今は使えません".into()));
-    }
+    // 前回から引き継ぐ (README 8.4 節)。前回は、同じグループで見える稟議のうち、結果が出たものに限る
+    // (ほかのグループの稟議・他人の下書きは 404)
+    let parent = match input.parent_id {
+        Some(pid) => {
+            let p = load_request(state, me, pid).await?;
+            if !p.status.is_decided() {
+                return Err(ApiError::BadRequest(
+                    "引き継げるのは、結果が出た稟議 (マージ・完了・見送り) だけです".into(),
+                ));
+            }
+            Some(p)
+        }
+        None => None,
+    };
     let (currency,): (String,) = sqlx::query_as("SELECT currency FROM families WHERE id = $1")
         .bind(me.family_id)
         .fetch_one(&state.db)
@@ -635,7 +648,7 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
     .bind(clean(&input.notes))
     .bind(input.kind)
     .bind(input.end_date)
-    .bind(None::<Uuid>)
+    .bind(parent.as_ref().map(|p| p.id))
     .bind(type_id)
     .bind(clean(&input.approval_tasks))
     .bind(assignee)
@@ -649,7 +662,10 @@ pub async fn create_request(state: &AppState, me: &Member, mut input: RequestInp
     if let Some(proposal_id) = input.proposal_id {
         polish::link(&mut tx, me.id, id, proposal_id).await?;
     }
-    let mut meta = json!({});
+    let mut meta = match &parent {
+        Some(p) => json!({ "parent_id": p.id, "parent_title": p.title }),
+        None => json!({}),
+    };
     with_via(&mut meta, via);
     log_activity(&mut *tx, id, me.id, "created", meta).await?;
     tx.commit().await?;
@@ -984,7 +1000,7 @@ pub async fn submit(
         .await?;
     log_activity(&mut *tx, id, me.id, "submitted", snapshot).await?;
     let sent = notify(&mut tx, id, me.id, Notify::ReviewRequested, &parties(&req, &reviewer_ids(&reviewers))).await?;
-    // 分岐した稟議を初めて申請したら、分岐元のアクティビティにも残す
+    // 引き継いだ稟議を初めて申請したら、前回のアクティビティにも残す
     if let Some(pid) = req.parent_id {
         let already: (bool,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM activities WHERE request_id = $1 AND action = 'branched' AND metadata->>'child_id' = $2)",
@@ -1600,6 +1616,24 @@ mod tests {
         let r = request(me.id, RequestStatus::Closed);
         assert!(permissions(&me, &r, &reviewers).can_reopen);
         assert!(permissions(&reviewer, &r, &reviewers).can_reopen);
+    }
+
+    #[test]
+    fn anyone_who_can_request_branches_from_decided_requests() {
+        let me = member(false);
+        for (st, ok) in [
+            (RequestStatus::Draft, false),
+            (RequestStatus::Submitted, false),
+            (RequestStatus::Approved, false),
+            (RequestStatus::Merged, true),
+            (RequestStatus::Purchased, true),
+            (RequestStatus::Closed, true),
+        ] {
+            // ほかの人の稟議からも引き継げる
+            assert_eq!(permissions(&me, &request(Uuid::new_v4(), st), &[]).can_branch, ok, "{st:?}");
+        }
+        let viewer = Member { can_request: false, ..member(false) };
+        assert!(!permissions(&viewer, &request(Uuid::new_v4(), RequestStatus::Purchased), &[]).can_branch);
     }
 
     #[test]

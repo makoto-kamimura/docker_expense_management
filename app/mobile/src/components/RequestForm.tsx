@@ -63,6 +63,7 @@ export default function RequestForm({
   onSave,
   canSubmit = true,
 }: {
+  /** 直す稟議。前回から引き継ぐときは carryOver の結果 (ID が空) */
   initial?: RequestDetail;
   /** 新規作成時の型 (種類の指定がないとき、この型の最初の種類にする) */
   initialKind?: RequestKind;
@@ -83,8 +84,8 @@ export default function RequestForm({
   useEffect(() => {
     apiFetch<RequestType[]>('/request-types')
       .then((all) => {
-        // 非表示の種類は、編集中の稟議に付いているときだけ選べる
-        const list = all.filter((x) => !x.hidden || x.id === r?.type_id);
+        // 非表示の種類は、編集中の稟議に付いているときだけ選べる (引き継ぐときは選べない)
+        const list = all.filter((x) => !x.hidden || (!!r?.id && x.id === r.type_id));
         setTypes(list);
         setTypeId((cur) => {
           if (cur && list.some((x) => x.id === cur)) return cur;
@@ -175,7 +176,7 @@ export default function RequestForm({
       setAlts(chosen.slice(0, 20).map((x) => ({ name: x.name, price: x.price == null ? '' : String(x.price), url: x.url ?? '', notes: x.notes })));
     }
   };
-  const polish = usePolish(collectForPolish, r?.id ?? null, initial?.proposal ?? null);
+  const polish = usePolish(collectForPolish, r?.id || null, initial?.proposal ?? null);
   const showPolish = polish.quota !== null && isDraft;
   // AI が挙げた「書き足すと良いこと」を、欄の名前の横に出す (README 8.9 節)
   const hint = (field: PolishHintField, label: string) => <PolishHintIcon hints={polish.hints} fields={[field]} label={label} />;
@@ -222,7 +223,7 @@ export default function RequestForm({
         {
           type_id: typeId,
           kind,
-          parent_id: null,
+          parent_id: r?.parent_id ?? null,
           title: title.trim(),
           reason: reason.trim(),
           price: Number(price) || 0,

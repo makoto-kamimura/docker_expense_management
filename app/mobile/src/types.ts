@@ -70,7 +70,7 @@ export interface PurchaseRequest {
   kind: RequestKind;
   /** 種類 (request_types)。kind はその種類の型 */
   type_id: string | null;
-  /** 分岐元の稟議 */
+  /** 前回 (分岐元) の稟議 */
   parent_id: string | null;
   title: string;
   reason: string;
@@ -215,9 +215,11 @@ export interface Permissions {
   can_label: boolean;
   /** 担当者の変更 (申請者・レビュアー・担当者。完了・クローズ以外) */
   can_assign: boolean;
+  /** 「前回から引き継いで作成」(結果が出た稟議だけ。README 8.4 節) */
+  can_branch: boolean;
 }
 
-/** 分岐元・分岐先の稟議 */
+/** 前回・次回 (分岐元・分岐先) の稟議 */
 export interface RequestRef {
   id: string;
   title: string;
@@ -225,6 +227,10 @@ export interface RequestRef {
   type_id: string | null;
   status: RequestStatus;
   requester_name: string;
+  price: number;
+  actual_price: number | null;
+  currency: string;
+  created_at: string;
 }
 
 /** GET /requests/:id */
@@ -239,7 +245,9 @@ export interface RequestDetail {
   /** 残っている AI の案 (自分の下書きだけ。レビューを依頼すると消える) */
   proposal: AiProposal | null;
   request: PurchaseRequest;
+  /** 前回 (見えないときは null) */
   parent: RequestRef | null;
+  /** 次回 (この稟議から引き継いで作った稟議) */
   children: RequestRef[];
   family_name: string;
   requester: UserRef;

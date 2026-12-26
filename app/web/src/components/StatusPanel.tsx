@@ -75,6 +75,13 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
     </div>
   );
 
+  // 結果が出た稟議を写して、次の回の下書きを作る (README 8.4 節)
+  const branchLink = p.can_branch && (
+    <Link className="btn" href={`/requests/new?from=${r.id}`}>
+      <Octicon name="branch" /> ブランチを切る(前回から引き継いで作成)
+    </Link>
+  );
+
   // ---- Draft ----
   if (r.status === 'draft') {
     return (
@@ -217,6 +224,7 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
             <span className="muted">{actor.name} の{t.waitingDone}を待っています。</span>
           )}
           {p.can_close && <WithdrawButton pending={pending} onWithdraw={() => run('close')} />}
+          {branchLink}
         </div>
         {tasksFollowUp && <div style={{ marginTop: 12 }}>{tasksFollowUp}</div>}
       </Panel>
@@ -239,6 +247,7 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
             <><dt>{t.finalUrl}</dt><dd><a href={r.final_product_url} target="_blank" rel="noopener noreferrer">{r.final_product_url}</a></dd></>
           )}
         </dl>
+        {branchLink && <div className="actions" style={{ marginTop: 12 }}>{branchLink}</div>}
       </Panel>
     );
   }
@@ -252,8 +261,8 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
       sub="この稟議はクローズしています。"
     >
       {errorBox}
-      {p.can_reopen && (
-        <div className="actions">
+      {(p.can_reopen || branchLink) && <div className="actions">
+        {p.can_reopen && (
           <ConfirmButton
             label="再オープン"
             title="この稟議を再オープンしますか？"
@@ -265,8 +274,9 @@ export default function StatusPanel({ detail, meId }: { detail: RequestDetail; m
             <p>レビュー待ちに戻して、もう一度レビューしてもらいます。</p>
             <p className="muted">レビュアーの判定はリセットされます。内容を直したいときは、再オープンしたあとに申請者が編集できます。</p>
           </ConfirmButton>
-        </div>
-      )}
+        )}
+        {branchLink}
+      </div>}
     </Panel>
   );
 }

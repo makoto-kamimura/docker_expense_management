@@ -40,7 +40,7 @@ function Dot({ lane, at, color, size = 7, ring }: { lane: number; at: number; co
 
 /**
  * 分岐のグラフ (Web の BranchGraph と同じ。README 8.6 節)。グループの幹から稟議ごとに枝が出て、マージで幹に戻り、
- * 見送りで途切れる。進行中の枝は一番上の「今」まで伸びる。長いときは畳み、「すべて表示」で広げる。名前を押すとその稟議を開く
+ * 見送りで途切れる。前回から引き継いだ枝は、前回が終わった点から出る。進行中の枝は一番上の「今」まで伸びる。長いときは畳み、「すべて表示」で広げる。名前を押すとその稟議を開く
  */
 export function BranchGraph({ items }: { items: GraphBranch[] }) {
   const [all, setAll] = useState(false);
@@ -62,13 +62,16 @@ export function BranchGraph({ items }: { items: GraphBranch[] }) {
           <VLine lane={0} from={y(0)} to={height} color={C.muted} />
           {g.branches.map((b) => {
             const c = colorOf(STATUS_GROUP[b.branch.status]);
-            const start = y(b.startRow) + ROW / 2;
+            // 枝の根元: 引き継いだものは前回が終わった点の少し上、ほかは作った行の少し下
+            const start = b.baseRow === null ? y(b.startRow) + ROW / 2 : y(b.baseRow) - ROW / 2;
             const top = b.end === 'open' ? y(0) : y(b.endRow);
             if (top >= height) return null;
             return (
               <View key={b.branch.id} style={{ position: 'absolute', left: 0, top: 0, width, height }}>
                 <VLine lane={b.lane} from={top} to={clip(start)} color={c} dashed={b.branch.status === 'draft'} />
                 {start <= height && <HLine a={b.from} b={b.lane} at={start} color={c} />}
+                {/* 見送った前回の枝の先 (✕) から出るときは、そこまでつなぐ */}
+                {b.baseRow !== null && b.from !== 0 && start <= height && <VLine lane={b.from} from={start} to={clip(y(b.baseRow))} color={c} />}
                 {b.merged && <HLine a={0} b={b.lane} at={y(b.endRow)} color={c} />}
               </View>
             );
@@ -104,6 +107,7 @@ export function BranchGraph({ items }: { items: GraphBranch[] }) {
               return (
                 <Pressable key={`f-${b.id}`} onPress={() => router.push(`/requests/${b.id}`)} style={{ height: ROW, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text numberOfLines={1} style={{ flexShrink: 1, fontWeight: '600', color: C.fg, fontSize: 13 }}>{b.title}</Text>
+                  {b.parent_id && <Text style={[s.muted, { fontSize: 12 }]} accessibilityLabel="前回から引き継いだ稟議">⑂</Text>}
                   <Text style={{ fontSize: 11, fontWeight: '700', color: colorOf(STATUS_GROUP[b.status]) }}>{statusLabel(b.status)}</Text>
                 </Pressable>
               );

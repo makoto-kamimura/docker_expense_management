@@ -1,11 +1,12 @@
 import type { RequestDraft } from '@/components/RequestForm';
 import type { RequestDetail } from './types';
 
-/** 稟議の詳細から、フォームの初期値を作る (編集で使う) */
+/** 稟議の詳細から、フォームの初期値を作る (編集と、前回からの引き継ぎで使う) */
 export function draftFromDetail(d: RequestDetail): RequestDraft {
   const r = d.request;
   return {
     type_id: r.type_id,
+    parent_id: r.parent_id,
     title: r.title,
     reason: r.reason,
     price: r.price,

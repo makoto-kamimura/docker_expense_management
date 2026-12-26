@@ -15,6 +15,7 @@ import ExportMarkdown from '@/components/ExportMarkdown';
 import Octicon, { type IconName } from '@/components/Octicon';
 import RequestHeader from '@/components/RequestHeader';
 import RequestTabs from '@/components/RequestTabs';
+import BranchLog from '@/components/BranchLog';
 import LinkCard, { Thumb } from '@/components/LinkCard';
 import ChoreBadges from '@/components/ChoreBadges';
 import ContributionGraph from '@/components/ContributionGraph';
@@ -284,6 +285,7 @@ export default async function RequestDetailPage(props: { params: Promise<{ id: s
             <h3>申請者</h3>
             <div className="person"><Avatar name={d.requester.name} /><span>{d.requester.name}</span></div>
           </div>
+          <BranchLog d={d} />
           <div className="side-section">
             <h3>申請者の家事コミット</h3>
             <ContributionGraph days={d.requester_contributions.calendar} small />

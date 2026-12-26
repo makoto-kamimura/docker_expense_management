@@ -553,6 +553,16 @@ dialog.flow-guide { max-width: 1080px; }
 .branch-status { flex: none; font-size: 11px; font-weight: 600; }
 .branch-end { font-size: 11px; }
 .branch-end-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 前回から引き継いで作るときの案内 (CarryOverNote) と、前回・次回とのつながり (BranchLog)。README 8.4 節 */
+.branch-from { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.branch-ref { padding: 1px 6px; border-radius: 6px; background: var(--accent-subtle); border: 1px solid var(--accent-border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.branch-log { margin: 0; padding: 0; list-style: none; }
+.branch-log li { position: relative; padding: 0 0 12px 18px; }
+.branch-log li:last-child { padding-bottom: 0; }
+.branch-log li::before { content: ''; position: absolute; left: 1px; top: 4px; box-sizing: border-box; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.branch-log li:not(:last-child)::after { content: ''; position: absolute; left: 5px; top: 14px; bottom: -4px; width: 2px; background: currentColor; }
+.branch-log .branch-log-here::before { background: var(--bg); border: 2.5px solid currentColor; }
+.branch-log strong { color: var(--fg); }
 @media (max-width: 960px) {
   .flow-board { flex-direction: column; align-items: stretch; }
   .branch-graph { flex: none; padding: 0 0 8px; border-right: 0; border-bottom: 1px solid var(--border-muted); }

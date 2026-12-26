@@ -40,6 +40,10 @@ impl RequestStatus {
     pub fn is_finished(self) -> bool {
         matches!(self, Self::Purchased | Self::Closed)
     }
+    /// 結果が出た (マージした・完了した・見送った)。次の回に引き継げる
+    pub fn is_decided(self) -> bool {
+        self == Self::Merged || self.is_finished()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq)]
@@ -378,9 +382,11 @@ pub struct Permissions {
     pub can_label: bool,
     /// 担当者の変更 (申請者・レビュアー・担当者。完了・クローズ以外)
     pub can_assign: bool,
+    /// 「前回から引き継いで作成」(結果が出た稟議だけ。README 8.4 節)
+    pub can_branch: bool,
 }
 
-/// 分岐元・分岐先の表示用
+/// 前回・次回 (分岐元・分岐先) の表示用
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct RequestRef {
     pub id: Uuid,
@@ -389,6 +395,10 @@ pub struct RequestRef {
     pub type_id: Option<Uuid>,
     pub status: RequestStatus,
     pub requester_name: String,
+    pub price: i64,
+    pub actual_price: Option<i64>,
+    pub currency: String,
+    pub created_at: DateTime<Utc>,
 }
 
 /// 保存してある「AI からヒントをもらう」の案
@@ -403,9 +413,9 @@ pub struct AiProposal {
 #[derive(Debug, Serialize)]
 pub struct RequestDetail {
     pub request: PurchaseRequest,
-    /// 分岐元
+    /// 前回 (分岐元)
     pub parent: Option<RequestRef>,
-    /// この稟議から分岐した稟議
+    /// 次回 (この稟議から引き継いで作った稟議)
     pub children: Vec<RequestRef>,
     pub family_name: String,
     pub requester: UserRef,
@@ -682,7 +692,7 @@ pub struct RequestInput {
     /// 型。type_id を指定したときは、その種類の型で上書きする
     #[serde(default)]
     pub kind: RequestKind,
-    /// 分岐元。紐づいた稟議は一旦やめたので、作成で指定すると 400 (README D43)。更新では無視する
+    /// 前回 (分岐元)。作成でだけ使い、結果が出た稟議を指定する (README 8.4 節)。更新では無視する
     #[serde(default)]
     pub parent_id: Option<Uuid>,
     pub title: String,
@@ -770,7 +780,7 @@ pub struct GraphBranch {
     pub id: Uuid,
     pub title: String,
     pub status: RequestStatus,
-    /// 分岐元 (グラフに入っていれば、その枝から枝分かれさせる)
+    /// 前回 (分岐元)。グラフに入っていれば、その枝が終わった点から枝分かれさせる
     pub parent_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub merged_at: Option<DateTime<Utc>>,

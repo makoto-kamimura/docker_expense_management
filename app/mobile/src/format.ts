@@ -114,9 +114,9 @@ export function describeEvent(e: Extract<TimelineEntry, { type: 'event' }>, kind
   switch (e.action) {
     case 'created':
       return e.metadata.parent_title
-        ? `${who} が「${e.metadata.parent_title}」から分岐して作成しました`
+        ? `${who} が「${e.metadata.parent_title}」から引き継いで作成しました`
         : `${who} がこの申請を作成しました`;
-    case 'branched': return `${who} がこの稟議から「${e.metadata.child_title ?? '新しい稟議'}」を分岐しました`;
+    case 'branched': return `${who} がこの稟議を引き継いで「${e.metadata.child_title ?? '新しい稟議'}」を作りました`;
     case 'submitted': return `${who} がレビューを依頼しました${choreNote(e.metadata)}`;
     // 次の 3 つは、再確認の依頼とレビュー中をなくす前の記録
     case 'resubmitted': return `${who} が内容を見直して再度レビューを依頼しました${choreNote(e.metadata)}`;
