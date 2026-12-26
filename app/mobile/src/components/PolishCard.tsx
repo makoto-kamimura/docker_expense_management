@@ -167,7 +167,7 @@ export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; 
             {mine.map((h, i) => (
               <Text key={i} style={{ color: C.fg, fontSize: 14, lineHeight: 21 }}>・{h.text}</Text>
             ))}
-            <Text style={[s.muted, { fontSize: 11 }]}>AI の指摘です。レビューを依頼すると消えます。</Text>
+            <Text style={[s.muted, { fontSize: 11 }]}>AI からのヒントです。レビューを依頼すると消えます。</Text>
             <Button title="閉じる" size="sm" onPress={() => setOpen(false)} />
           </Pressable>
         </Pressable>
