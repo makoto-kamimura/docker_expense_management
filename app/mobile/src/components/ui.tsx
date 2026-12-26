@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { PAID_LABEL, quotaText } from '@/paid-use';
 import { STATUS_GROUP, statusHint, statusLabel, type RequestStatus } from '@/types';
 
 // Web (globals.css) と同じ GitHub (Primer) の配色。ライト / ダークの2組を持ち、applyPalette で切り替える
@@ -31,7 +32,9 @@ const LIGHT = {
   attentionBorder: '#d4a72c',
   attentionBorderMuted: '#d4a72c66',
   severe: '#bc4c00',
+  /** 利用料がかかり、回数に上限がある機能 (この色はほかに使わない。README 8.9 節) */
   pink: '#bf3989',
+  pinkSubtle: '#ffeff7',
   underline: '#fd8c73',
   /** 草グラフの濃さ 0〜4 */
   contrib: ['#eff2f5', '#aceebb', '#4ac26b', '#2da44e', '#116329'],
@@ -68,6 +71,7 @@ const DARK: Palette = {
   attentionBorderMuted: '#bb800966',
   severe: '#db6d28',
   pink: '#db61a2',
+  pinkSubtle: '#db61a21a',
   underline: '#f78166',
   contrib: ['#151b23', '#033a16', '#196c2e', '#2ea043', '#56d364'],
 };
@@ -111,6 +115,18 @@ export function TurnChip({ label = '→ あなた待ち' }: { label?: string }) 
   );
 }
 
+/** 利用料がかかり、回数に上限がある機能の印と、今月の残りの回数 */
+export function PaidUse({ quota }: { quota: Parameters<typeof quotaText>[0] | null }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+      <Text style={{ color: C.pink, backgroundColor: C.pinkSubtle, borderColor: C.pink, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, fontSize: 12, fontWeight: '500', overflow: 'hidden' }}>
+        {PAID_LABEL}
+      </Text>
+      {quota && <Text style={{ color: C.fg, fontSize: 12 }}>{quotaText(quota)}</Text>}
+    </View>
+  );
+}
+
 export function Avatar({ name, size = 24 }: { name: string; size?: number }) {
   return (
     <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
@@ -121,13 +137,14 @@ export function Avatar({ name, size = 24 }: { name: string; size?: number }) {
   );
 }
 
-type Variant = 'default' | 'primary' | 'merge' | 'danger' | 'blue';
+type Variant = 'default' | 'primary' | 'merge' | 'danger' | 'blue' | 'paid';
 function variantColors(v: Variant): { bg: string; fg: string; border: string } {
   switch (v) {
     case 'primary': return { bg: C.green, fg: '#fff', border: C.green };
     case 'merge': return { bg: C.purple, fg: '#fff', border: C.purple };
     case 'danger': return { bg: C.card, fg: C.red, border: C.border };
     case 'blue': return { bg: C.accent, fg: '#fff', border: C.accent };
+    case 'paid': return { bg: C.pinkSubtle, fg: C.pink, border: C.pink };
     default: return { bg: C.bg, fg: C.fg, border: C.border };
   }
 }

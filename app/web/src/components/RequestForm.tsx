@@ -76,7 +76,7 @@ export default function RequestForm({
   currency: string;
   /** false なら「申請する」ボタンを出さない (申請/確認の稟議を直すとき) */
   canSubmit?: boolean;
-  /** 「AI で整える」の今月の回数。null なら出さない (サーバーで使えないか、この人が使えない。README 8.9 節) */
+  /** 「AI からヒントをもらう」の今月の回数。null なら出さない (サーバーで使えないか、この人が使えない。README 8.9 節) */
   polish?: PolishQuota | null;
   /** 下書きに残っている AI の案 */
   proposal?: AiProposal | null;
@@ -120,7 +120,7 @@ export default function RequestForm({
     setReviewers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const formRef = useRef<HTMLFormElement>(null);
-  // 「AI で整える」に渡す、入力中の内容
+  // 「AI からヒントをもらう」に渡す、入力中の内容
   const collectForPolish = () => {
     const fd = new FormData(formRef.current ?? undefined);
     const text = (name: string) => String(fd.get(name) ?? '').trim();

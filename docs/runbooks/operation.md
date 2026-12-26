@@ -78,7 +78,7 @@ SELECT a.created_at, u.name, a.action, a.metadata FROM activities a
 LEFT JOIN users u ON u.id = a.user_id WHERE a.request_id = '<id>' ORDER BY a.created_at;
 ```
 
-### 「AI で整える」のプランを変える
+### 「AI からヒントをもらう」のプランを変える
 
 回数は人ごとに月で数え、無料プランは月 `AI_POLISH_FREE_PER_MONTH` 回 (既定 10)、有料プランは月 `AI_POLISH_PAID_PER_MONTH` 回 (既定 100)。プランはアプリの中では変えられないので、DB で変える (README 8.9 節)。変えたらすぐ効く (API の再起動は要らない)。
 
@@ -135,10 +135,10 @@ docker compose logs -f web      # Web のみ
 | `API_URL` | `http://backend:8080` | Web → Backend の内部通信先 |
 | `RUST_LOG` | `info,sqlx=warn` | Rust ログレベル |
 | `VAPID_PRIVATE_KEY` | (なし) | Web Push の VAPID 秘密鍵 (P-256 の秘密鍵 32 バイトを base64url)。未指定なら API が初回起動時に作り、DB の `server_keys` に保存して使い続ける |
-| `ANTHROPIC_API_KEY` | (なし) | 下書きの「AI で整える」に使う Claude の API キー。なければボタンを出さない |
-| `AI_POLISH_FREE_PER_MONTH` | `10` | 「AI で整える」の無料プランの月の回数 (人ごと) |
-| `AI_POLISH_PAID_PER_MONTH` | `100` | 「AI で整える」の有料プランの月の回数 (人ごと) |
-| `AI_POLISH_TOTAL_PER_DAY` | `30` | 「AI で整える」のサーバー全体の 1 日の回数 (日本時間。失敗した回も数える) |
+| `ANTHROPIC_API_KEY` | (なし) | 下書きの「AI からヒントをもらう」に使う Claude の API キー。なければボタンを出さない |
+| `AI_POLISH_FREE_PER_MONTH` | `10` | 「AI からヒントをもらう」の無料プランの月の回数 (人ごと) |
+| `AI_POLISH_PAID_PER_MONTH` | `100` | 「AI からヒントをもらう」の有料プランの月の回数 (人ごと) |
+| `AI_POLISH_TOTAL_PER_DAY` | `30` | 「AI からヒントをもらう」のサーバー全体の 1 日の回数 (日本時間。失敗した回も数える) |
 | `OPENAI_API_KEY` | (なし) | 話し合いの録音の文字起こしに使う OpenAI の API キー。なければ「録音」のボタンは押せない |
 | `TRANSCRIBE_MODEL` | `gpt-transcribe` | 文字起こしのモデル |
 | `TRANSCRIBE_PER_MONTH` | `10` | 文字起こしの 1 人の月の回数 (うまくいった回だけ数える) |

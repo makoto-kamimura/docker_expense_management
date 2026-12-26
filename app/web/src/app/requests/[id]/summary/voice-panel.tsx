@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { discardTranscriptAction, postTranscriptAction, transcribeAction, transcriptsAction } from '@/lib/actions';
 import { fmtDateTime } from '@/lib/format';
+import { PAID_LABEL, PAID_NOTE, quotaText } from '@/lib/paid-use';
 import type { Transcript, VoiceStatus } from '@/lib/types';
 import type { Recording } from './use-recorder';
 
@@ -39,6 +40,7 @@ export default function VoicePanel({
   requestId,
   recording,
   error,
+  quota,
   items,
   onItems,
   onVoice,
@@ -47,6 +49,7 @@ export default function VoicePanel({
   requestId: string;
   recording: Recording | null;
   error: string | null;
+  quota: VoiceStatus['quota'];
   items: Transcript[];
   onItems: (items: Transcript[]) => void;
   onVoice: (v: VoiceStatus) => void;
@@ -112,7 +115,11 @@ export default function VoicePanel({
             <p>録音（{mmss(recording.seconds)}）があります。「文字にする」を押すと、音声を OpenAI に送って文字にします。音声はこのアプリには残しません。</p>
             {sendError && <div className="error">{sendError}</div>}
             <div className="actions">
-              <button type="button" className="btn-primary" disabled={sending} onClick={send}>{sending ? '送っています…' : '文字にする'}</button>
+              <span className="paid-use">
+                <span className="paid-tag" title={PAID_NOTE}>{PAID_LABEL}</span>
+                {quota && <span className="small">{quotaText(quota)}</span>}
+                <button type="button" className="btn-paid" disabled={sending} onClick={send}>{sending ? '送っています…' : '文字にする'}</button>
+              </span>
               <button
                 type="button"
                 className="btn-danger"

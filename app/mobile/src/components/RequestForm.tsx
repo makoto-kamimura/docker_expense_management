@@ -140,7 +140,7 @@ export default function RequestForm({
   const setAlt = (i: number, patch: Partial<AltDraft>) =>
     setAlts((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
-  // 「AI で整える」(README 8.9 節)。下書き (新規を含む) のときだけ出す
+  // 「AI からヒントをもらう」(README 8.9 節)。下書き (新規を含む) のときだけ出す
   const isDraft = !r || r.status === 'draft';
   const nul = (v: string) => v.trim() || null;
   const collectForPolish = () => ({

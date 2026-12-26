@@ -972,7 +972,7 @@ pub async fn submit(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    // 「AI で整える」の案は、依頼したら役目を終えるので消す (画面は、対応したかを先に確かめる。README 8.9 節)
+    // 「AI からヒントをもらう」の案は、依頼したら役目を終えるので消す (画面は、対応したかを先に確かめる。README 8.9 節)
     sqlx::query("DELETE FROM ai_proposals WHERE request_id = $1")
         .bind(id)
         .execute(&mut *tx)

@@ -16,7 +16,7 @@ pub struct Config {
     pub allow_password_for_sso_only: bool,
     /// MCP サーバー (AI アシスタントから使う窓口。README の 6.3 節・19.8 節)
     pub mcp: McpConfig,
-    /// 下書きの「AI で整える」(README の 8.9 節・19.9 節)
+    /// 下書きの「AI からヒントをもらう」(README の 8.9 節・19.9 節)
     pub polish: PolishConfig,
     /// 話し合いの録音の文字起こし (README の 12.1 節・19.10 節)
     pub transcribe: TranscribeConfig,
@@ -24,7 +24,7 @@ pub struct Config {
     pub cors_allowed_origins: Vec<String>,
 }
 
-/// 「AI で整える」の設定。`ANTHROPIC_API_KEY` がなければ使えない (ボタンを出さない)
+/// 「AI からヒントをもらう」の設定。`ANTHROPIC_API_KEY` がなければ使えない (ボタンを出さない)
 #[derive(Clone)]
 pub struct PolishConfig {
     pub api_key: Option<String>,

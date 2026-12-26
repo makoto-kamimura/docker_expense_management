@@ -1,4 +1,4 @@
-//! 下書きの「AI で整える」(README の 8.9 節・19.9 節)。
+//! 下書きの「AI からヒントをもらう」(README の 8.9 節・19.9 節)。
 //!
 //! 入力中の稟議の内容を Claude に渡し、体裁をそろえた案 (タイトル・理由・メモ・承認したらしてほしいこと)、
 //! 書き足すと良いこと、Web で調べた比較の候補を作ってもらう。画面で見比べて採用した項目だけを入力欄に入れる。
@@ -290,7 +290,7 @@ fn allowed(state: &AppState, me: &crate::models::Member) -> bool {
     me.can_request && !crate::mcp::is_demo(&me.email, &state.config.mcp.demo_email_domains)
 }
 
-/// GET /ai/polish : 「AI で整える」を出すかどうかと、今月の回数
+/// GET /ai/polish : 「AI からヒントをもらう」を出すかどうかと、今月の回数
 pub async fn status(State(state): State<AppState>, AuthUser(me): AuthUser) -> ApiResult<Json<PolishStatus>> {
     let enabled = state.claude.is_some();
     let ok = enabled && allowed(&state, &me);
@@ -332,7 +332,7 @@ pub async fn start(
         map.retain(|_, j| now.duration_since(j.started) < JOB_TTL);
         // 1 人 1 つずつ (結果を待たずに何度も押したときに、費用が重ならないように)
         if map.values().any(|j| j.owner == me.id && matches!(j.state, JobState::Running)) {
-            return Err(ApiError::TooManyRequests("前の「AI で整える」がまだ終わっていません".into()));
+            return Err(ApiError::TooManyRequests("前の「AI からヒントをもらう」がまだ終わっていません".into()));
         }
     }
     let (currency,): (String,) = sqlx::query_as("SELECT currency FROM families WHERE id = $1")
@@ -352,7 +352,7 @@ pub async fn start(
     if q.remaining <= 0 {
         let plan = if q.plan == "paid" { "有料プラン" } else { "無料プラン" };
         return Err(ApiError::TooManyRequests(format!(
-            "今月の「AI で整える」の回数（{plan}は月 {} 回）を使い切りました。来月 1 日にまた使えます",
+            "今月の「AI からヒントをもらう」の回数（{plan}は月 {} 回）を使い切りました。来月 1 日にまた使えます",
             q.limit
         )));
     }
@@ -362,7 +362,7 @@ pub async fn start(
         .await?;
     if started_today(&mut *tx).await? >= state.config.polish.total_per_day {
         tracing::warn!(limit = state.config.polish.total_per_day, "polish daily total reached");
-        return Err(ApiError::TooManyRequests("今日は「AI で整える」の利用が多いため、受け付けを止めています。明日またお試しください".into()));
+        return Err(ApiError::TooManyRequests("今日は「AI からヒントをもらう」の利用が多いため、受け付けを止めています。明日またお試しください".into()));
     }
     sqlx::query("INSERT INTO ai_polish_runs (id, user_id, status) VALUES ($1, $2, 'running')")
         .bind(id)
@@ -527,7 +527,7 @@ fn validate(input: &PolishInput) -> ApiResult<()> {
     if texts.iter().all(|t| t.trim().is_empty())
         && input.product_name.as_deref().unwrap_or("").trim().is_empty()
     {
-        return Err(ApiError::BadRequest("整える内容がありません。タイトルか理由を書いてください".into()));
+        return Err(ApiError::BadRequest("AI に渡す内容がありません。タイトルか理由を書いてください".into()));
     }
     Ok(())
 }
@@ -610,7 +610,7 @@ struct Usage {
     searches: i64,
 }
 
-const FAILED: &str = "AI で整えられませんでした。時間をおいて、もう一度お試しください";
+const FAILED: &str = "AI からヒントをもらえませんでした。時間をおいて、もう一度お試しください";
 const TIMED_OUT: &str = "時間内に AI の返答がそろいませんでした。もう一度お試しください";
 /// 上限は協定世界時の月初めに戻る (日本時間では 1 日の 9 時)
 const SPEND_LIMIT: &str = "今月の AI の利用が上限に達しました。来月またお試しください（毎月 1 日の朝 9 時ごろに再開します）";

@@ -467,7 +467,7 @@ CREATE INDEX IF NOT EXISTS idx_mcp_idempotency_keys_created ON mcp_idempotency_k
 ALTER TABLE comments      ADD COLUMN IF NOT EXISTS via TEXT;
 ALTER TABLE chore_commits ADD COLUMN IF NOT EXISTS via TEXT;
 
--- 下書きの「AI で整える」(README 8.9 節・19.9 節)
+-- 下書きの「AI からヒントをもらう」(README 8.9 節・19.9 節)
 -- プラン (free / paid)。月の回数の上限が変わる。運用者が DB で変える (docs/runbooks/ai-plan.md)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_plan TEXT NOT NULL DEFAULT 'free'
     CHECK (ai_plan IN ('free', 'paid'));
@@ -488,7 +488,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_polish_runs_user ON ai_polish_runs(user_id, cr
 -- 起動したときに残っている running は、前のプロセスで止まったもの。失敗にして回数から外す
 UPDATE ai_polish_runs SET status = 'failed', finished_at = now() WHERE status = 'running';
 
--- 「AI で整える」の案 (ID は実行の ID)。申請者がレビューを依頼するまで残し、依頼したら消す。
+-- 「AI からヒントをもらう」の案 (ID は実行の ID)。申請者がレビューを依頼するまで残し、依頼したら消す。
 -- 押したときに result が NULL の行を入れ、できあがったら埋める (失敗したら消す)。
 -- まだ保存していない稟議で作った案は request_id が NULL で、下書きを保存したときに結び付ける
 CREATE TABLE IF NOT EXISTS ai_proposals (
