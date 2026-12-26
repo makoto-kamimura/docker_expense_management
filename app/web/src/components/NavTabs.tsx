@@ -7,7 +7,8 @@ export default function NavTabs() {
   const path = usePathname();
   const tabs = [
     { href: '/dashboard', label: 'ダッシュボード', on: path.startsWith('/dashboard') },
-    { href: '/requests', label: '稟議', on: path.startsWith('/requests') },
+    // 開いたときは、レビューの途中 (申請/確認) に絞る。絞り込みを外すとすべて出る (README 8.6 節)
+    { href: '/requests?filter=submitted', label: '稟議', on: path.startsWith('/requests') },
     { href: '/chores', label: 'マイページ', on: path.startsWith('/chores') },
     { href: '/settings', label: '設定', on: path.startsWith('/settings') },
   ];

@@ -17,7 +17,7 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
   const user = await requireUser();
   if (!user.onboarded) redirect('/onboarding');
 
-  // 状態 (filter)。指定がなければすべての稟議 (他人の下書きは除く)。自分の番の稟議は、一覧の先頭にまとめる
+  // 状態 (filter)。指定がなければすべての稟議 (他人の下書きは除く)。「稟議」タブからは申請/確認で開く。自分の番の稟議は、一覧の先頭にまとめる
   const status = parseStatusFilter(searchParams.filter);
   // ラベルでの絞り込み (詳細・ダッシュボードのラベルから) は、グループに実在する ID のときだけ使う
   const labels = await apiFetch<Label[]>('/labels');
@@ -49,7 +49,9 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
     nav.title[f.key] = on ? `${f.label}の絞り込みを外す` : `${f.label}で絞り込む（${counts.status[f.key]} 件）`;
     nav.counts![f.key] = counts.status[f.key];
   }
-  const statusName = status ? STATUS_FILTERS.find((f) => f.key === status)!.label : null;
+  // ひとつも稟議がないグループでは、絞り込んでいても最初の 1 件を促す
+  const none = !label && counts.status.all === 0;
+  const statusName = status && !none ? STATUS_FILTERS.find((f) => f.key === status)!.label : null;
   // 自分の番とそれ以外が混ざるときは、自分の番を先にして見出しで分ける (それぞれの中の並びは API のまま)
   const myTurn = items.filter((r) => r.my_turn);
   const others = items.filter((r) => !r.my_turn);
@@ -111,10 +113,10 @@ export default async function RequestsPage(props: { searchParams: Promise<{ filt
           <div className="empty">
             <Octicon name="pr" size={24} />
             <h3>{statusName ? `${statusName}の稟議はありません` : 'まだ稟議がありません'}</h3>
-            {!status && !label && user.can_request && (
+            {none && user.can_request && (
               <Link className="btn btn-primary" href="/requests/new">最初の稟議を作成</Link>
             )}
-            {(status || label) && (
+            {!none && (status || label) && (
               <Link href="/requests">すべての稟議を見る</Link>
             )}
           </div>

@@ -16,10 +16,10 @@ import { useTheme } from '@/theme';
 export default function RequestsScreen() {
   useTheme();
   const [items, setItems] = useState<RequestListItem[]>([]);
-  // 状態 (null = すべての状態)。開いたときはすべての稟議 (自分の番の稟議は先頭にまとめる)。
-  // ダッシュボードの図から開いたときは、引数 (filter) の状態で開く
+  // 状態 (null = すべての状態)。引数 (filter) の状態で開く (「稟議」のボタンからは申請/確認、ダッシュボードの図からは押した箱の状態)。
+  // 自分の番の稟議は先頭にまとめる
   const params = useLocalSearchParams<{ filter?: string }>();
-  const [status, setStatus] = useState<StatusFilterKey | null>(null);
+  const [status, setStatus] = useState<StatusFilterKey | null>(() => parseStatusFilter(params.filter));
   useEffect(() => {
     if (params.filter !== undefined) setStatus(parseStatusFilter(params.filter));
   }, [params.filter]);

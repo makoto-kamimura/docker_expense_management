@@ -69,7 +69,8 @@ export default function ChoresScreen() {
     <ScrollView style={s.screen} contentContainerStyle={{ padding: 12, paddingBottom: 48 }}>
       {/* ログイン後はこの画面から始まるので、稟議とダッシュボードへの入り口を置く */}
       <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
-        <Button title="稟議" size="sm" onPress={() => router.push('/requests')} />
+        {/* 開いたときは、レビューの途中 (申請/確認) に絞る (Web の「稟議」タブと同じ) */}
+        <Button title="稟議" size="sm" onPress={() => router.push({ pathname: '/requests', params: { filter: 'submitted' } })} />
         <Button title="ダッシュボード" size="sm" onPress={() => router.push('/dashboard')} />
         <NotificationButton />
         {/* 表示: 自動 (端末に合わせる) → ライト → ダーク */}
