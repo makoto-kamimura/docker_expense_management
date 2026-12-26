@@ -1,5 +1,6 @@
 'use client';
 import { Children, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { PAID_LABEL, quotaText } from '@/lib/paid-use';
 import type { Transcript, VoiceStatus } from '@/lib/types';
 import { TimerBadge, TimerBar, TimerControls, usePresentTimer } from './present-timer';
 import { recordingType, useRecorder } from './use-recorder';
@@ -196,6 +197,7 @@ export default function SlideDeck({
           requestId={requestId}
           recording={recorder.recording}
           error={recorder.error}
+          quota={voice?.quota ?? null}
           items={items}
           onItems={setItems}
           onVoice={setVoice}
@@ -283,6 +285,7 @@ export default function SlideDeck({
                   <li>録音することを、この場の全員に伝えて了解を得てください。</li>
                   <li>録音は、投影を終えるか「録音を止める」を押すまで続きます（{Math.round((voice?.max_seconds ?? 0) / 60)}分まで）。</li>
                   <li>そのあと「文字にする」を押すと、音声を外部の会社（OpenAI）に送って文字にします。このアプリに音声は残しません。</li>
+                  <li><span className="paid-tag">{PAID_LABEL}</span> 文字にするたびに利用料がかかるため、回数に上限があります{voice?.quota ? `（${quotaText(voice.quota)}）` : ''}。</li>
                   <li>文字は、あなたが確かめてコメントに残すまで、ほかの人には見えません。</li>
                 </ul>
                 <div className="actions">

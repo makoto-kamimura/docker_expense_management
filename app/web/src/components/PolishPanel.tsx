@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Octicon from './Octicon';
 import { getPolishAction, startPolishAction } from '@/lib/actions';
 import { money, timeAgo } from '@/lib/format';
+import { PAID_LABEL, PAID_NOTE, quotaText } from '@/lib/paid-use';
 import type { AiProposal, Polished, PolishHint, PolishHintField, PolishInput, PolishQuota } from '@/lib/types';
 
 /** 見比べて選ぶ欄。文字の欄と、比較の一覧 */
@@ -24,7 +25,7 @@ const str = (v: string | number | null | undefined) => (v == null ? '' : String(
 const sameAlts = (a: Alt[], b: Alt[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * 「AI で整える」(README 8.9 節) の処理。入力中の内容を AI に渡し、結果を取りに行く。
+ * 「AI からヒントをもらう」(README 8.9 節) の処理。入力中の内容を AI に渡し、結果を取りに行く。
  * ボタンはフォームの保存ボタンの隣に、見比べる画面はその上に置く (PolishReview)。
  */
 export function usePolish(
@@ -83,7 +84,7 @@ export function usePolish(
     started.current = Date.now();
     const r = await startPolishAction(input, requestId());
     if (r.error || !r.jobId) {
-      setError(r.error ?? 'AI で整えられませんでした');
+      setError(r.error ?? 'AI からヒントをもらえませんでした');
       return;
     }
     setQuota((q) => (q ? { ...q, used: q.used + 1, remaining: Math.max(0, q.remaining - 1) } : q));
@@ -112,32 +113,28 @@ export function usePolish(
 
 export type PolishState = ReturnType<typeof usePolish>;
 
-/** 今月の残りの回数の説明 (「無料プラン 今月あと 7 / 10 回」) */
-export function quotaText(q: PolishQuota): string {
-  const plan = q.plan === 'paid' ? '有料プラン' : '無料プラン';
-  return q.remaining > 0 ? `${plan} 今月あと ${q.remaining} / ${q.limit} 回` : `${plan} 今月の ${q.limit} 回を使い切りました`;
-}
-
-/** 保存ボタンの隣に置くボタン。今月の残りの回数を添え、使い切ったら押せない */
+/** 保存ボタンの隣に置くボタン。利用料と回数の上限がある印と、今月の残りの回数を添え、使い切ったら押せない */
 export function PolishButton({ polish }: { polish: PolishState }) {
   const q = polish.quota;
   const used = q !== null && q.remaining <= 0;
   return (
-    <>
-      {q && <span className="muted small">{quotaText(q)}</span>}
+    <span className="paid-use">
+      <span className="paid-tag" title={PAID_NOTE}>{PAID_LABEL}</span>
+      {q && <span className="small">{quotaText(q)}</span>}
       <button
         type="button"
+        className="btn-paid"
         onClick={polish.start}
         disabled={polish.running || used}
         title={
           used
             ? '来月 1 日にまた使えます'
-            : '書いた内容を AI（Anthropic の Claude）に送り、体裁をそろえ、空欄や比較を埋めた案を作ります。うまくいった回だけ数えます'
+            : '書いた内容を AI（Anthropic の Claude）に送り、体裁をそろえ、空欄や比較を埋めた案と、書き足すと良いことをもらいます'
         }
       >
-        {polish.running ? <><span className="spinner" aria-hidden="true" /> AI が整えています…</> : 'AI で整える'}
+        {polish.running ? <><span className="spinner" aria-hidden="true" /> AI がヒントを考えています…</> : <><Octicon name="bulb" size={14} /> AI からヒントをもらう</>}
       </button>
-    </>
+    </span>
   );
 }
 
@@ -319,7 +316,7 @@ export function PolishReview({
       <div className="box">
         <div className="box-body muted polish-running" role="status">
           <span className="spinner spinner-lg" aria-hidden="true" />
-          <span>AI が Web で調べながら整えています。1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</span>
+          <span>AI が Web で調べながら、ヒントを考えています。1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</span>
         </div>
       </div>
     );

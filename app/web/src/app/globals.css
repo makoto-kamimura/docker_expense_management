@@ -264,6 +264,11 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .btn-danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-blue { background: var(--accent-emphasis); color: #fff; border-color: var(--emphasis-border); }
 .btn-blue:hover { background: var(--accent-hover); }
+/* 利用料がかかり、回数に上限がある機能 (この色はほかに使わない。README 8.9 節) */
+.btn-paid { background: var(--sponsors-subtle); color: var(--sponsors); border-color: var(--sponsors); }
+.btn-paid:hover:not(:disabled) { background: var(--sponsors); color: var(--bg); }
+.paid-use { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 4px 8px; }
+.paid-tag { display: inline-block; padding: 0 7px; border-radius: 999px; border: 1px solid var(--sponsors); background: var(--sponsors-subtle); color: var(--sponsors); font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; }
 .btn-sm { height: 28px; padding: 0 8px; font-size: 12px; }
 .btn-link { background: none; border: 0; box-shadow: none; color: var(--accent); padding: 0; height: auto; }
 .btn-link:hover { background: none; text-decoration: underline; }
@@ -851,7 +856,7 @@ a.label-chip:hover { text-decoration: none; filter: brightness(0.95); }
 .md-tabs button { height: 26px; padding: 0 10px; font-size: 12px; background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
 .md-tabs button.on { background: var(--bg); border-color: var(--border); color: var(--fg); font-weight: 600; }
 .md-preview { min-height: 140px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
-/* 「AI で整える」の案 (今の内容と並べ、クリックで選ぶ) */
+/* 「AI からヒントをもらう」の案 (今の内容と並べ、クリックで選ぶ) */
 .polish-body { display: flex; flex-direction: column; gap: 16px; }
 .polish-item { display: flex; flex-direction: column; gap: 6px; }
 .polish-head { font-size: 12px; font-weight: 600; color: var(--muted); }

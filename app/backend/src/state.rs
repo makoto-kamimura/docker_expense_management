@@ -17,7 +17,7 @@ pub struct AppState {
     pub oidc: Option<Arc<OidcClient>>,
     /// MCP の OAuth のアクセストークンの検証。MCP_OAUTH_ISSUER がなければ None で、AI 連携トークンだけを受け付ける
     pub mcp_oauth: Option<Arc<OAuthVerifier>>,
-    /// 「AI で整える」で使う Claude の API のクライアント。ANTHROPIC_API_KEY がなければ None
+    /// 「AI からヒントをもらう」で使う Claude の API のクライアント。ANTHROPIC_API_KEY がなければ None
     pub claude: Option<anthropic::Client>,
     /// 録音の文字起こしで使う OpenAI の API。OPENAI_API_KEY がなければ None
     pub transcriber: SharedTranscriber,

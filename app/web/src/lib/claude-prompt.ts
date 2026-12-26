@@ -1,7 +1,7 @@
 import { money } from './format';
 import { KIND_TEXT, type RequestDetail, type RequestKind } from './types';
 
-/** 理由の見出しの形 (「AI で整える」と同じ。backend の handlers/polish.rs) */
+/** 理由の見出しの形 (「AI からヒントをもらう」と同じ。backend の handlers/polish.rs) */
 const REASON_HEADINGS: Record<RequestKind, string> = {
   purchase: '「なぜ欲しいか」「使い方」「今のもので足りない理由」「比較と決め手」',
   outing: '「行きたい理由」「予定」「費用の目安」「気になる点」',

@@ -207,7 +207,7 @@ pub struct RequestListItem {
     pub children: sqlx::types::Json<Vec<LinkedRequest>>,
     /// 見える分岐先の数 (children より多ければ残りは詳細画面で見る)
     pub children_count: i64,
-    /// 「AI で整える」の案が残っているか (申請者本人の下書きだけ。README 8.9 節)
+    /// 「AI からヒントをもらう」の案が残っているか (申請者本人の下書きだけ。README 8.9 節)
     pub has_proposal: bool,
     /// 次に動くのがログインユーザーか (requests::MY_TURN)
     pub my_turn: bool,
@@ -391,7 +391,7 @@ pub struct RequestRef {
     pub requester_name: String,
 }
 
-/// 保存してある「AI で整える」の案
+/// 保存してある「AI からヒントをもらう」の案
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct AiProposal {
     pub id: Uuid,
@@ -420,7 +420,7 @@ pub struct RequestDetail {
     pub permissions: Permissions,
     /// 商品URL・比較商品の URL などのプレビュー (取得できたものだけ)
     pub previews: Vec<LinkPreview>,
-    /// 「AI で整える」の残っている案 (申請者本人の下書きだけ。README 8.9 節)
+    /// 「AI からヒントをもらう」の残っている案 (申請者本人の下書きだけ。README 8.9 節)
     pub proposal: Option<AiProposal>,
     /// 申請者の家事の実績 (レビューの判断材料)
     pub requester_contributions: ContributionSummary,
@@ -712,7 +712,7 @@ pub struct RequestInput {
     pub label_ids: Option<Vec<Uuid>>,
     #[serde(default)]
     pub alternatives: Vec<AlternativeInput>,
-    /// 保存する前に作った「AI で整える」の案の ID。この下書きに結び付けて残す (本人の案だけ)
+    /// 保存する前に作った「AI からヒントをもらう」の案の ID。この下書きに結び付けて残す (本人の案だけ)
     #[serde(default)]
     pub proposal_id: Option<Uuid>,
 }

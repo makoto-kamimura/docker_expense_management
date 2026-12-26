@@ -7,8 +7,9 @@ import { apiFetch, uploadRecording } from '@/api';
 import { fmtDateTime } from '@/format';
 import type { Transcript, VoiceStatus } from '@/types';
 import { useVoiceRecorder } from '@/useVoiceRecorder';
+import { quotaText } from '@/paid-use';
 import { MAX_TEXT, mmss, recordBlock } from '@/voice';
-import { Button, C, s } from './ui';
+import { Button, C, PaidUse, s } from './ui';
 
 const POLL_MS = 2500;
 /** Android は、アプリの中のブラウザでもアプリが背面に回った扱いになる */
@@ -91,6 +92,7 @@ export default function VoiceRecorder({ requestId, isDraft }: { requestId: strin
         '・録音することを、この場の全員に伝えて了解を得てください。',
         `・録音は、「録音を止める」を押すまで続きます（${Math.round((voice?.max_seconds ?? 0) / 60)}分まで）。`,
         '・そのあと「文字にする」を押すと、音声を外部の会社（OpenAI）に送って文字にします。このアプリに音声は残しません。',
+        `・文字にするたびに利用料がかかるため、回数に上限があります${voice?.quota ? `（${quotaText(voice.quota)}）` : ''}。`,
         '・文字は、あなたが確かめてコメントに残すまで、ほかの人には見えません。',
       ].join('\n'),
       [
@@ -159,9 +161,10 @@ export default function VoiceRecorder({ requestId, isDraft }: { requestId: strin
             録音（{mmss(rec.recording.seconds)}）があります。「文字にする」を押すと、音声を OpenAI に送って文字にします。音声はこのアプリには残しません。
           </Text>
           <View style={row}>
-            <Button title="文字にする" variant="primary" busy={busy} onPress={send} style={{ flex: 1 }} />
+            <Button title="文字にする" variant="paid" busy={busy} onPress={send} style={{ flex: 1 }} />
             <Button title="捨てる" variant="danger" disabled={busy} onPress={discardRecording} />
           </View>
+          <PaidUse quota={voice?.quota ?? null} />
         </View>
       )}
 

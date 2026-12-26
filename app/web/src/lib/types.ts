@@ -109,7 +109,7 @@ export interface RequestListItem extends PurchaseRequest {
   /** 担当者の名前 (null なら申請者が動く) */
   assignee_name: string | null;
   comment_count: number;
-  /** 「AI で整える」の案が残っているか (自分の下書きだけ) */
+  /** 「AI からヒントをもらう」の案が残っているか (自分の下書きだけ) */
   has_proposal: boolean;
   /** いちばん新しいコメント (本文は先頭 400 文字まで。なければ null) */
   latest_comment: { body: string; user_name: string | null } | null;
@@ -227,7 +227,7 @@ export interface RequestRef {
 }
 
 /** GET /requests/:id */
-/** 保存してある「AI で整える」の案 (README 8.9 節) */
+/** 保存してある「AI からヒントをもらう」の案 (README 8.9 節) */
 export interface AiProposal {
   id: string;
   result: Polished;
@@ -802,7 +802,7 @@ export interface McpSettings {
   recent_calls: { at: string; tool: string; title: string; ok: boolean; error_code: string | null }[];
 }
 
-/** 「AI で整える」に渡す、入力中の稟議の内容 (README 8.9 節) */
+/** 「AI からヒントをもらう」に渡す、入力中の稟議の内容 (README 8.9 節) */
 export interface PolishInput {
   kind: RequestKind;
   type_name: string | null;
@@ -819,7 +819,7 @@ export interface PolishInput {
   alternatives: { name: string; price: number | null; url: string | null; notes: string | null }[];
 }
 
-/** 「AI で整える」の案。保存はせず、画面で見比べて採用した項目だけを入力欄に入れる */
+/** 「AI からヒントをもらう」の案。保存はせず、画面で見比べて採用した項目だけを入力欄に入れる */
 /** 書き足すと良いことを出す欄。other はどの欄にも当てはまらないもの (入力画面の見出しに出す) */
 export type PolishHintField =
   | 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'planned_date'
@@ -850,7 +850,7 @@ export interface Polished {
   summary: string;
 }
 
-/** 「AI で整える」の今月の回数 (README 8.9 節)。月の区切りは日本時間の 1 日 0 時 */
+/** 「AI からヒントをもらう」の今月の回数 (README 8.9 節)。月の区切りは日本時間の 1 日 0 時 */
 export interface PolishQuota {
   plan: 'free' | 'paid';
   limit: number;

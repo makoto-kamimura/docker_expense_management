@@ -67,7 +67,7 @@ export async function getRequestOr404(id: string): Promise<RequestDetail> {
 }
 
 /**
- * 「AI で整える」をこの人に出すなら、今月の回数を返す (README 8.9 節)。
+ * 「AI からヒントをもらう」をこの人に出すなら、今月の回数を返す (README 8.9 節)。
  * 使えない人・API が古いなどで聞けないときは null (出さない)
  */
 export async function polishQuota(): Promise<PolishQuota | null> {

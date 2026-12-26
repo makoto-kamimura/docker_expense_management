@@ -3,7 +3,8 @@ import { ActivityIndicator, Alert, Linking, Modal, Pressable, Text, TextInput, V
 import { apiFetch } from '@/api';
 import { money, timeAgo } from '@/format';
 import type { AiProposal, Polished, PolishHint, PolishHintField, PolishInput, PolishJob, PolishQuota } from '@/types';
-import { Button, C, Card, s } from './ui';
+import { PAID_NOTE } from '@/paid-use';
+import { Button, C, Card, PaidUse, s } from './ui';
 
 type TextKey = 'title' | 'product_name' | 'seller' | 'price' | 'product_url' | 'reason' | 'notes' | 'approval_tasks';
 type Side = 'before' | 'ai';
@@ -21,7 +22,7 @@ const GIVE_UP_MS = 5 * 60 * 1000;
 const str = (v: string | number | null | undefined) => (v == null ? '' : String(v));
 
 /**
- * 「AI で整える」(README 8.9 節) の処理。入力中の内容を AI に渡し、結果を取りに行く。
+ * 「AI からヒントをもらう」(README 8.9 節) の処理。入力中の内容を AI に渡し、結果を取りに行く。
  * quota は今月の回数で、null なら使えない (サーバーで使えないか、この人が使えないか、聞けない)
  */
 export function usePolish(
@@ -118,24 +119,20 @@ export function usePolish(
 
 export type PolishState = ReturnType<typeof usePolish>;
 
-/** 今月の残りの回数の説明 (「無料プラン 今月あと 7 / 10 回」) */
-export function quotaText(q: PolishQuota): string {
-  const plan = q.plan === 'paid' ? '有料プラン' : '無料プラン';
-  return q.remaining > 0 ? `${plan} 今月あと ${q.remaining} / ${q.limit} 回` : `${plan} 今月の ${q.limit} 回を使い切りました（来月 1 日にまた使えます）`;
-}
-
-/** 保存ボタンの並びに置くボタン。今月の残りの回数を添え、使い切ったら押せない */
+/** 保存ボタンの並びに置くボタン。利用料と回数の上限がある印と、今月の残りの回数を添え、使い切ったら押せない */
 export function PolishButton({ polish }: { polish: PolishState }) {
   const q = polish.quota;
   return (
     <View style={{ gap: 4 }}>
       <Button
-        title={polish.running ? 'AI が整えています…' : 'AI で整える'}
+        title={polish.running ? 'AI がヒントを考えています…' : '💡 AI からヒントをもらう'}
+        variant="paid"
         onPress={polish.start}
         busy={polish.running}
         disabled={q !== null && q.remaining <= 0}
       />
-      {q && <Text style={[s.muted, { fontSize: 12, textAlign: 'center' }]}>{quotaText(q)}</Text>}
+      <PaidUse quota={q} />
+      <Text style={[s.muted, { fontSize: 12, textAlign: 'center' }]}>{PAID_NOTE}</Text>
     </View>
   );
 }
@@ -270,7 +267,7 @@ export function PolishReview({
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <ActivityIndicator color={C.accent} />
-          <Text style={[s.muted, { flex: 1 }]}>AI が Web で調べながら整えています。1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</Text>
+          <Text style={[s.muted, { flex: 1 }]}>AI が Web で調べながら、ヒントを考えています。1〜2 分かかることがあります（入力中の内容が Anthropic の Claude に送られます）。</Text>
         </View>
       </Card>
     );
