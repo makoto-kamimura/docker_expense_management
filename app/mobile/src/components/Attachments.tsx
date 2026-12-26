@@ -1,15 +1,16 @@
 import { Alert, Image, Pressable, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import { attachmentUrl, openAttachment, uploadAttachment } from '@/api';
+import { attachmentLink, attachmentUrl, uploadAttachment } from '@/api';
 import { isImage } from '@/format';
+import { openUrl } from '@/openUrl';
 import type { Attachment } from '@/types';
 import { C, s } from './ui';
 
-/** 添付の一覧。画像はサムネイル、PDF 等はタップで OS のビューアで開く。 */
+/** 添付の一覧。画像はサムネイル、PDF 等はタップでブラウザで開く。 */
 export function AttachmentList({ files, token, height = 72 }: { files: Attachment[]; token: string | null; height?: number }) {
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-  const open = (id: string) => openAttachment(id).catch((e) => Alert.alert('開けませんでした', (e as Error).message));
+  const open = (id: string) => attachmentLink(id).then(openUrl).catch((e) => Alert.alert('開けませんでした', (e as Error).message));
   return (
     <View style={{ gap: 8 }}>
       {files.map((f) => (

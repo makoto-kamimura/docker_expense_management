@@ -46,6 +46,19 @@ describe('apiFetch', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('Authorization')).toBe('Bearer t1');
   });
 
+  it('JSON には Content-Type を付け、録音 (FormData) には付けない', async () => {
+    const { apiFetch, uploadRecording } = await import('./api');
+    fetchMock.mockImplementation(async () => json(200));
+    await apiFetch('/x', { method: 'POST', body: '{}' });
+    await uploadRecording('r1', 12, new Blob(['a'], { type: 'audio/mp4' }));
+    const [plain, voice] = fetchMock.mock.calls;
+    expect(new Headers(plain[1]?.headers).get('Content-Type')).toBe('application/json');
+    expect(String(voice[0])).toContain('/requests/r1/transcripts?seconds=12');
+    expect(voice[1]?.body).toBeInstanceOf(FormData);
+    // 付けると区切りの文字列 (boundary) が抜け、API が読めなくなる
+    expect(new Headers(voice[1]?.headers).has('Content-Type')).toBe(false);
+  });
+
   it('トークンが切れたら、消してログイン画面に戻す', async () => {
     const { apiFetch, getToken, setToken } = await import('./api');
     await setToken('old');
