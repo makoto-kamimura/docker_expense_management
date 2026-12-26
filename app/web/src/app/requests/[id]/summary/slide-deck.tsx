@@ -3,6 +3,7 @@ import { Children, useCallback, useEffect, useRef, useState, useSyncExternalStor
 import type { Transcript, VoiceStatus } from '@/lib/types';
 import { TimerBadge, TimerBar, TimerControls, usePresentTimer } from './present-timer';
 import { recordingType, useRecorder } from './use-recorder';
+import { useWakeLock } from './use-wake-lock';
 import VoicePanel, { mmss } from './voice-panel';
 
 /** 投影時のスライドの基準サイズ (この大きさで作って画面に合わせて拡大する) */
@@ -21,6 +22,9 @@ function recordBlock(voice: VoiceStatus | null, isDraft: boolean, supported: boo
 }
 
 const noSubscribe = () => () => {};
+
+/** リンクを開いてからこの間 (ミリ秒) に全画面が解除されたら、開いた窓のためとみなす */
+const LINK_GRACE_MS = 2000;
 
 /**
  * 子要素を 1 枚ずつのスライドとして表示する。
@@ -52,6 +56,9 @@ export default function SlideDeck({
   const [showAll, setShowAll] = useState(false);
   const [presenting, setPresenting] = useState(autoPresent);
   const [scale, setScale] = useState(1);
+  // 投影中に開いたリンクの窓のために、全画面が解除されている
+  const [windowed, setWindowed] = useState(false);
+  const linkOpenedAt = useRef(-Infinity);
   const deckRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   const timer = usePresentTimer();
@@ -63,23 +70,35 @@ export default function SlideDeck({
   const [consent, setConsent] = useState(false);
   const recorder = useRecorder(voice?.max_seconds ?? 0);
   const { phase, stop: stopRecording } = recorder;
+  // 画面が消えると、録音が止まる端末がある
+  const awake = useWakeLock(phase === 'recording');
   const supported = useSyncExternalStore(noSubscribe, () => recordingType() != null, () => true);
   const pending = recorder.recording != null || items.some((t) => t.status === 'running');
   const blocked = recordBlock(voice, isDraft, supported, pending);
+  const note =
+    phase !== 'recording' ? recorder.error
+    : recorder.nearLimit ? 'まもなく上限に届き、録音が止まります'
+    : !awake ? '画面が自動で消えると、録音が止まることがあります。端末の自動ロックを長くしてください'
+    : null;
 
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(last, i))), [last]);
+
+  const enterFullscreen = useCallback(() => {
+    // 全画面にできない環境 (iOS Safari など) でも、position: fixed のプレゼンモードだけは使える。
+    const el = deckRef.current;
+    if (el?.requestFullscreen) el.requestFullscreen().catch(() => {});
+  }, []);
 
   const startPresent = useCallback(() => {
     setShowAll(false);
     setPresenting(true);
     startTimer();
-    // 全画面にできない環境 (iOS Safari など) でも、position: fixed のプレゼンモードだけは使える。
-    const el = deckRef.current;
-    if (el?.requestFullscreen) el.requestFullscreen().catch(() => {});
-  }, [startTimer]);
+    enterFullscreen();
+  }, [enterFullscreen, startTimer]);
 
   const endPresent = useCallback(() => {
     setPresenting(false);
+    setWindowed(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }, []);
 
@@ -105,12 +124,32 @@ export default function SlideDeck({
   // ブラウザ側 (Esc・F11 など) で全画面が解除されたらプレゼンモードも抜ける
   useEffect(() => {
     const onChange = () => {
+      if (document.fullscreenElement) {
+        setWindowed(false);
+        return;
+      }
+      // リンクを開いた窓のために解除されたときは、投影 (と録音) を続ける
+      if (performance.now() - linkOpenedAt.current < LINK_GRACE_MS) {
+        setWindowed(true);
+        return;
+      }
       // マイクの許可を聞く画面で全画面が解除されるブラウザがある。その間は投影を続ける
-      if (!document.fullscreenElement && phase !== 'asking') setPresenting(false);
+      if (phase !== 'asking') setPresenting(false);
     };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, [phase]);
+
+  // 投影中のリンクは別ウィンドウで開く。新しいタブだと、投影している画面が隠れる
+  const openLink = (e: React.MouseEvent) => {
+    const a = presenting ? (e.target as Element).closest<HTMLAnchorElement>('a[target="_blank"]') : null;
+    if (!a) return;
+    linkOpenedAt.current = performance.now();
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const size = `width=${Math.round(screen.availWidth * 0.8)},height=${Math.round(screen.availHeight * 0.8)}`;
+    window.open(a.href, '_blank', `popup,noopener,noreferrer,${size}`);
+  };
 
   // 投影を終えたら、録音も止める
   useEffect(() => {
@@ -189,7 +228,7 @@ export default function SlideDeck({
         </div>
       </div>
 
-      <div className="deck-frame" style={presenting ? { transform: `scale(${scale})` } : undefined}>
+      <div className="deck-frame" style={presenting ? { transform: `scale(${scale})` } : undefined} onClick={openLink}>
         {slides.map((slide, i) => (
           <section
             key={i}
@@ -232,13 +271,10 @@ export default function SlideDeck({
             <span className="present-page">{index + 1} / {slides.length}</span>
             <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="前のスライド">←</button>
             <button type="button" onClick={() => go(index + 1)} disabled={index === last} aria-label="次のスライド">→</button>
+            {windowed && <button type="button" onClick={enterFullscreen}>全画面に戻す</button>}
             <button type="button" onClick={endPresent}>終了 (Esc)</button>
           </div>
-          {(recorder.nearLimit && phase === 'recording') || recorder.error ? (
-            <p className="present-note" role="status">
-              {phase === 'recording' ? 'まもなく上限に届き、録音が止まります' : recorder.error}
-            </p>
-          ) : null}
+          {note && <p className="present-note" role="status">{note}</p>}
           {consent && (
             <div className="present-dialog">
               <div role="dialog" aria-modal="true" aria-labelledby="rec-title">

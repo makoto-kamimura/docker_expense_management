@@ -1,5 +1,6 @@
-import { Linking, Platform, Text, View, type TextStyle } from 'react-native';
+import { Platform, Text, View, type TextStyle } from 'react-native';
 import { URL_RE } from '@/format';
+import { openUrl } from '@/openUrl';
 import LinkedText from './LinkedText';
 import { C } from './ui';
 
@@ -106,7 +107,7 @@ const INLINE: { re: RegExp; render: (m: RegExpExecArray, key: string, base: Text
       const url = m[2];
       const label = m[1] || url;
       return safeUrl(url) ? (
-        <Text key={key} style={{ color: C.accent }} onPress={() => Linking.openURL(url)}>
+        <Text key={key} style={{ color: C.accent }} onPress={() => openUrl(url)}>
           {renderInline(label, key, base)}
         </Text>
       ) : (

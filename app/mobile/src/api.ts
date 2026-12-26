@@ -1,6 +1,5 @@
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
-import { Linking } from 'react-native';
 import { router } from 'expo-router';
 
 // API のベース URL を解決する。
@@ -96,6 +95,13 @@ export async function uploadAttachment(
   if (!res.ok) throw new Error(errorMessage(await res.text()) || `${res.status}`);
 }
 
+/** 話し合いの録音を渡して、文字起こしを始める。結果は GET /requests/:id/transcripts で取りに行く */
+export async function uploadRecording(requestId: string, seconds: number, file: Blob): Promise<void> {
+  const form = new FormData();
+  form.append('file', file);
+  await apiFetch(`/requests/${requestId}/transcripts?seconds=${seconds}`, { method: 'POST', body: form });
+}
+
 // リンク先のプレビュー画像 (認証付き)
 export function linkPreviewUrl(id: string): string {
   return `${API_URL}/link-previews/${id}/image`;
@@ -112,17 +118,18 @@ export function attachmentUrl(id: string): string {
 }
 
 // PDF など Image で表示できない添付は、短時間だけ有効な署名付き URL を発行して
-// OS のビューア (ブラウザ) で開く。外部アプリには Authorization ヘッダを渡せないため。
-export async function openAttachment(id: string): Promise<void> {
+// ブラウザで開く。ブラウザには Authorization ヘッダを渡せないため。
+export async function attachmentLink(id: string): Promise<string> {
   const { path } = await apiFetch<{ path: string }>(`/attachments/${id}/link`);
-  await Linking.openURL(`${API_URL}${path}`);
+  return `${API_URL}${path}`;
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getToken();
   const headers = new Headers(init.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  // FormData の Content-Type は、区切りの文字列 (boundary) と一緒に fetch が付ける
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (res.status === 401 && token && !path.startsWith('/auth/')) {
     // トークン切れ・テナント導入前の古いトークンはログインし直してもらう

@@ -186,7 +186,7 @@ export function PolishHintIcon({ hints, fields, label }: { hints: PolishHint[]; 
               <span key={i} className="hint-pop-item">{h.text}</span>
             ))}
           </span>
-          <span className="hint-pop-note">AI の指摘です。レビューを依頼すると消えます。</span>
+          <span className="hint-pop-note">AI からのヒントです。レビューを依頼すると消えます。</span>
         </span>
       )}
     </span>

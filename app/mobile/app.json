@@ -24,6 +24,13 @@
     "plugins": [
       "expo-router",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "話し合いを録音して文字にするために、マイクを使います。",
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "Take photos of receipts and product documents to attach them to purchase requests.",

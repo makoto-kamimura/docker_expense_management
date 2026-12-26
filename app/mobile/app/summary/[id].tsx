@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { apiFetch, getToken } from '@/api';
 import { checkpoints, dateRange, fmtDateTime, money } from '@/format';
 import { AttachmentList } from '@/components/Attachments';
+import VoiceRecorder from '@/components/VoiceRecorder';
 import { C, StatusBadge, s } from '@/components/ui';
+import { openUrl } from '@/openUrl';
 import { DECISION_LABEL, KIND_TEXT, type RequestDetail } from '@/types';
 import { useTheme } from '@/theme';
 import Markdown from '@/components/Markdown';
@@ -30,7 +32,8 @@ export default function SummaryScreen() {
   const r = d.request;
   const t = KIND_TEXT[r.kind];
   const TITLES = ['表紙', t.reason, t.compare, '資料', '話し合い', '判定'];
-  const comments = d.timeline.filter((e) => e.type === 'comment').slice(-4);
+  // 録音の文字起こしは長いので、スライドには出さない
+  const comments = d.timeline.filter((e) => e.type === 'comment' && e.via !== 'voice').slice(-4);
   const go = (i: number) => { pager.current?.scrollTo({ x: i * width, animated: true }); setPage(i); };
   const H = ({ children }: { children: string }) => (
     <Text style={{ fontSize: 20, fontWeight: '700', borderBottomColor: C.underline, borderBottomWidth: 3, alignSelf: 'flex-start', paddingBottom: 4, marginBottom: 14 }}>{children}</Text>
@@ -79,7 +82,7 @@ export default function SummaryScreen() {
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: '600' }}>{a.name}</Text>
             {a.notes && <Text style={s.muted}>{a.notes}</Text>}
-            {a.url && <Text style={s.link} onPress={() => Linking.openURL(a.url!)}>開く</Text>}
+            {a.url && <Text style={s.link} onPress={() => openUrl(a.url!)}>開く</Text>}
           </View>
           <Text style={{ fontWeight: '700' }}>{money(a.price, r.currency)}</Text>
         </View>
@@ -135,6 +138,7 @@ export default function SummaryScreen() {
           </ScrollView>
         ))}
       </ScrollView>
+      <VoiceRecorder requestId={r.id} isDraft={r.status === 'draft'} />
     </View>
   );
 }

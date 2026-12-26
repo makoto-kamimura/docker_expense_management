@@ -277,10 +277,10 @@ export default function RequestForm({
         <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder={t.titleExample} />
         {fieldLabel(`${t.price} * (${currency === 'JPY' ? '円' : currency})`, 'price', t.price)}
         <TextInput style={s.input} value={price} onChangeText={setPrice} keyboardType="number-pad" placeholder="128000" />
-        {fieldLabel(`${t.product}${t.productRequired ? ' *' : ''}`, 'product_name', t.product)}
-        <TextInput style={s.input} value={productName} onChangeText={setProductName} placeholder={t.productExample} />
         {fieldLabel(`${t.seller}${t.sellerRequired ? ' *' : ''}`, 'seller', t.seller)}
         <TextInput style={s.input} value={seller} onChangeText={setSeller} placeholder={t.sellerExample} />
+        {fieldLabel(`${t.product}${t.productRequired ? ' *' : ''}`, 'product_name', t.product)}
+        <TextInput style={s.input} value={productName} onChangeText={setProductName} placeholder={t.productExample} />
         {fieldLabel(t.productUrl, 'product_url', t.productUrl)}
         <TextInput style={s.input} value={productUrl} onChangeText={setProductUrl} autoCapitalize="none" keyboardType="url" placeholder="https://..." />
         {fieldLabel(`${t.date} (YYYY-MM-DD)`, 'planned_date', t.date)}
