@@ -69,10 +69,10 @@ export default async function HistoryPage(props: { params: Promise<{ id: string 
                         <Avatar name={e.user?.name ?? '?'} /> {e.user?.name ?? '退会したメンバー'} ·{' '}
                         <span title={fmtDateTime(e.created_at)}>{timeAgo(e.created_at)}</span>
                         {e.action === 'branched' && typeof e.metadata.child_id === 'string' && (
-                          <> · <Link href={`/requests/${e.metadata.child_id}`}>分岐した稟議を見る</Link></>
+                          <> · <Link href={`/requests/${e.metadata.child_id}`}>次回の稟議を見る</Link></>
                         )}
                         {e.action === 'created' && typeof e.metadata.parent_id === 'string' && (
-                          <> · <Link href={`/requests/${e.metadata.parent_id}`}>分岐元を見る</Link></>
+                          <> · <Link href={`/requests/${e.metadata.parent_id}`}>前回の稟議を見る</Link></>
                         )}
                       </div>
                     </div>

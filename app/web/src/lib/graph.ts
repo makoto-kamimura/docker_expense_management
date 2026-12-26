@@ -19,8 +19,10 @@ export interface LaidBranch {
   branch: GraphBranch;
   /** 枝の列 (0 は幹) */
   lane: number;
-  /** 枝分かれした列 (幹か、分岐元の枝) */
+  /** 枝分かれした列 (幹か、前回の枝) */
   from: number;
+  /** 前回から引き継いだ枝なら、前回が終わった行。枝はここから出る (null なら、作った行の少し下から) */
+  baseRow: number | null;
   /** 枝分かれした行と、終わった行 (行 0 が「今」。下ほど古い)。進行中なら end は 0 */
   startRow: number;
   endRow: number;
@@ -55,7 +57,8 @@ function endOf(b: GraphBranch): { end: BranchEnd; at: string | null; merged: boo
 /**
  * Git のグラフのように、稟議を枝として並べる。行は出来事 (枝分かれ・終わり) ごとに 1 行で、新しいものが上。
  * 一番上の行は「今」で、進行中の枝はそこまで伸びる。枝の列は、重ならない一番左の列を使い回す。
- * 分岐元がグラフにあり、分岐したときにその枝がまだ伸びていれば、分岐元の枝から枝分かれさせる (なければ幹から)
+ * 前回から引き継いだ稟議は、前回が終わった点 (マージなら幹、見送りならその枝の先) から枝を出し、前回とつなげて見せる。
+ * 前回がグラフになければ幹から、作ったときに前回の枝がまだ伸びていればその枝から出す
  */
 export function layoutGraph(items: GraphBranch[]): GraphLayout {
   const info = items.map((branch) => ({ branch, ...endOf(branch) }));
@@ -74,25 +77,28 @@ export function layoutGraph(items: GraphBranch[]): GraphLayout {
     else endRow[e.i] = k + 1;
   });
 
-  // 古い枝から列を決める (分岐元は分岐先より古いので、先に列が決まる)。列ごとに、使っている行の範囲を持つ
+  // 古い枝から列を決める (前回は次回より古いので、先に列が決まる)。列ごとに、使っている行の範囲を持つ
   const order = info.map((_, i) => i).sort((a, b) => startRow[b] - startRow[a]);
   const used: [number, number][][] = [];
   const lane = new Array<number>(info.length).fill(0);
   const index = new Map(info.map((x, i) => [x.branch.id, i]));
   const laid: LaidBranch[] = new Array(info.length);
   for (const i of order) {
+    const p = info[i].branch.parent_id ? index.get(info[i].branch.parent_id!) : undefined;
+    // 前回が先に終わっていれば、終わった点から。まだ伸びていれば、その枝から
+    const baseRow = p != null && endRow[p] > startRow[i] ? endRow[p] : null;
+    const fromParent = p != null && startRow[p] > startRow[i] && (baseRow === null || !info[p].merged);
     const top = endRow[i];
-    const bottom = startRow[i];
+    const bottom = baseRow === null ? startRow[i] : baseRow - 1;
     let l = 0;
     while (used[l]?.some(([t, b]) => !(b < top || t > bottom))) l += 1;
     (used[l] ??= []).push([top, bottom]);
     lane[i] = l + 1;
-    const p = info[i].branch.parent_id ? index.get(info[i].branch.parent_id!) : undefined;
-    const fromParent = p != null && startRow[p] > startRow[i] && endRow[p] < startRow[i];
     laid[i] = {
       branch: info[i].branch,
       lane: lane[i],
       from: fromParent ? lane[p!] : 0,
+      baseRow,
       startRow: startRow[i],
       endRow: endRow[i],
       end: info[i].end,

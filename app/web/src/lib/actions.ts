@@ -162,6 +162,8 @@ function requestPayload(formData: FormData) {
   return {
     type_id: opt('type_id'),
     kind: text('kind') || 'purchase',
+    // 前回 (引き継いで作るとき)。更新では API が無視する
+    parent_id: opt('parent_id'),
     title: text('title'),
     reason: text('reason'),
     price: Number(formData.get('price') ?? 0),

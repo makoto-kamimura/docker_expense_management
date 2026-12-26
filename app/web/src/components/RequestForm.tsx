@@ -29,6 +29,8 @@ export interface AlternativeDraft {
 
 export interface RequestDraft {
   type_id?: string | null;
+  /** 前回の稟議 (引き継いで作るとき) */
+  parent_id?: string | null;
   title?: string;
   reason?: string;
   price?: number;
@@ -249,6 +251,7 @@ export default function RequestForm({
     >
       {error && <div className="error" role="alert">{error}</div>}
       <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="parent_id" value={defaults?.parent_id ?? ''} />
 
       <div className="box">
         <div className="box-head"><h2>稟議の種類</h2></div>

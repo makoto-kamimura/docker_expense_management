@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { layoutGraph, type GraphBranch, type LaidBranch } from '@/lib/graph';
 import { fmtDateTime } from '@/lib/format';
 import { STATUS_GROUP, statusLabel, type StatusGroup } from '@/lib/types';
+import Octicon from './Octicon';
 
 /** 枝の色は、流れの図の状態と同じ */
 const COLOR: Record<StatusGroup, string> = {
@@ -28,15 +29,19 @@ function Lines({ b }: { b: LaidBranch }) {
   // 枝の線の上の端: 進行中は「今」まで、幹に戻るものは戻る曲線の手前まで、見送りは ✕ まで
   const top = b.end === 'open' ? y(0) : b.merged ? y(b.endRow) + ROW / 2 : y(b.endRow);
   const draft = b.branch.status === 'draft';
+  // 枝の根元: 引き継いだものは前回が終わった点、ほかは作った行の少し下。引き継いだものは、根元から最初の点までも伸ばす
+  const yb = b.baseRow === null ? ys + ROW * 0.7 : y(b.baseRow);
+  const yj = b.baseRow === null ? ys : yb - ROW * 0.7;
   return (
     <g>
-      {/* 枝分かれ: 分岐元の列の少し下から、枝の最初の点へ */}
+      {/* 枝分かれ: 根元の列から、枝の列へ */}
       <path
-        d={`M${x(b.from)} ${ys + ROW * 0.7} C${x(b.from)} ${ys + ROW * 0.2} ${xl} ${ys + ROW * 0.5} ${xl} ${ys}`}
+        d={`M${x(b.from)} ${yb} C${x(b.from)} ${yb - ROW * 0.5} ${xl} ${yb - ROW * 0.2} ${xl} ${yj}`}
         fill="none"
         stroke={c}
         strokeWidth={2}
       />
+      {yj > ys && <line x1={xl} y1={yj} x2={xl} y2={ys} stroke={c} strokeWidth={2} />}
       <line x1={xl} y1={ys} x2={xl} y2={top} stroke={c} strokeWidth={2} strokeDasharray={draft ? '3 3' : undefined} />
       {b.merged && (
         // 幹に戻る
@@ -75,7 +80,7 @@ const END_TEXT = { merged: 'マージ', done: '完了', closed: '見送り' } as
 
 /**
  * 分岐のグラフ (Git のグラフ風。README 8.6 節)。グループの幹 (main) から稟議ごとに枝が出て、マージで幹に戻り、
- * 見送りで途切れる。進行中の枝は一番上の「今」まで伸び、その数を「進行中の分岐」として大きく出す。
+ * 見送りで途切れる。前回から引き継いだ枝は、前回が終わった点から出る。進行中の枝は一番上の「今」まで伸び、その数を「進行中の分岐」として大きく出す。
  * 枝の色は流れの図の状態と同じで、名前を押すとその稟議を開く
  */
 export default function BranchGraph({ items, className = '' }: { items: GraphBranch[]; className?: string }) {
@@ -117,6 +122,7 @@ export default function BranchGraph({ items, className = '' }: { items: GraphBra
                     <Link href={`/requests/${b.id}`} title={`${b.title}（${statusLabel(b.status)}・${fmtDateTime(b.created_at)}に作成）`}>
                       {b.title}
                     </Link>
+                    {b.parent_id && <span className="muted" title="前回から引き継いだ稟議"><Octicon name="branch" size={12} /></span>}
                     <span className="branch-status" style={{ color: c }}>{statusLabel(b.status)}</span>
                   </li>
                 );

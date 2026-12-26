@@ -9,6 +9,7 @@ import { ChoreBadges, ContributionGraph } from '@/components/Contributions';
 import { LabelEditor } from '@/components/Labels';
 import { AssigneeEditor } from '@/components/Assignee';
 import { StatusMap } from '@/components/FlowDiagram';
+import { BranchLog } from '@/components/BranchLog';
 import { DECISION_LABEL, KIND_TEXT, actorOf, typeOf, type Me, type RequestDetail, type RequestKind, type RequestType, type TimelineEntry } from '@/types';
 import { useTheme } from '@/theme';
 import Markdown from '@/components/Markdown';
@@ -206,6 +207,11 @@ export default function RequestDetailScreen() {
     </View>
   );
 
+  // 結果が出た稟議を写して、次の回の下書きを作る (README 8.4 節)
+  const branchButton = p.can_branch && (
+    <Button title="⑂ ブランチを切る(前回から引き継いで作成)" onPress={() => router.push(`/requests/new?from=${r.id}`)} />
+  );
+
   const reject = () => confirm('この稟議を却下しますか？', '稟議はクローズされます。', '却下する', () => run('reject', true), true);
 
   return (
@@ -396,6 +402,7 @@ export default function RequestDetailScreen() {
             ) : (
               <Text style={s.muted}>{actor.name} の{t.waitingDone}を待っています。</Text>
             )}
+            {branchButton}
             {tasksFollowUp}
           </>
         )}
@@ -407,6 +414,7 @@ export default function RequestDetailScreen() {
             <Fact label={t.doneDate} value={r.purchase_date ?? '—'} />
             {r.order_number && <Fact label={t.orderNo} value={r.order_number} />}
             {p.can_upload_receipt && <Button title={`${t.receipt}を添付`} onPress={() => upload('receipt')} />}
+            {branchButton}
           </>
         )}
 
@@ -424,6 +432,7 @@ export default function RequestDetailScreen() {
                 }
               />
             )}
+            {branchButton}
           </>
         )}
       </View>
@@ -446,6 +455,8 @@ export default function RequestDetailScreen() {
         <LabelEditor detail={d} onSaved={(x) => show(x, me.id)} />
         {r.status === 'draft' && <ExportMarkdown detail={d} typeName={typeOf(types, r.type_id, r.kind).name} />}
       </View>
+
+      <BranchLog d={d} />
 
       <Card
         title="申請者の家事コミット"

@@ -28,14 +28,36 @@ describe('layoutGraph', () => {
     expect(g.lanes).toBe(2);
   });
 
-  it('分岐元がまだ伸びていれば、そこから枝分かれさせる。終わっていれば幹から', () => {
+  it('前回から引き継いだ枝は、前回が幹に戻った点から出す。同じ列を使えば輪がつながる', () => {
     const g = layoutGraph([
-      branch('親', 1), branch('子', 2, { parent_id: '親' }),
-      branch('済', 3, { status: 'closed', closed_at: time(4) }), branch('孫', 5, { parent_id: '済' }),
+      branch('1回目', 1, { status: 'purchased', merged_at: time(2), purchased_at: time(3) }),
+      branch('2回目', 9, { parent_id: '1回目' }),
+    ]);
+    const [first, second] = g.branches;
+    expect(second).toMatchObject({ from: 0, baseRow: first.endRow, lane: first.lane });
+    expect(first.baseRow).toBeNull();
+  });
+
+  it('引き継ぐまでの間に出た枝とは、列を分ける', () => {
+    const g = layoutGraph([
+      branch('1回目', 1, { status: 'merged', merged_at: time(2) }),
+      branch('別', 3, { status: 'merged', merged_at: time(4) }),
+      branch('2回目', 5, { parent_id: '1回目' }),
+    ]);
+    const lane = (id: string) => g.branches.find((b) => b.branch.id === id)!.lane;
+    expect(lane('2回目')).not.toBe(lane('別'));
+  });
+
+  it('見送った前回からは、その枝の先から出す。前回がまだ伸びていればその枝から、グラフになければ幹から', () => {
+    const g = layoutGraph([
+      branch('済', 1, { status: 'closed', closed_at: time(2) }), branch('済の次', 3, { parent_id: '済' }),
+      branch('親', 4), branch('子', 5, { parent_id: '親' }),
+      branch('迷子', 6, { parent_id: 'ない' }),
     ]);
     const of = (id: string) => g.branches.find((b) => b.branch.id === id)!;
-    expect(of('子').from).toBe(of('親').lane);
-    expect(of('孫').from).toBe(0);
+    expect(of('済の次')).toMatchObject({ from: of('済').lane, baseRow: of('済').endRow });
+    expect(of('子')).toMatchObject({ from: of('親').lane, baseRow: null });
+    expect(of('迷子')).toMatchObject({ from: 0, baseRow: null });
   });
 
   it('見送りでも、マージのあとなら幹に戻った印を付ける', () => {
