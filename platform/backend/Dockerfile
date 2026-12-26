@@ -24,7 +24,6 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libssl3 \
-    tesseract-ocr tesseract-ocr-jpn tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/target/release/expense_api /usr/local/bin/expense_api

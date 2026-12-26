@@ -112,7 +112,6 @@ async fn main() -> anyhow::Result<()> {
         .route("/me/identities/sso", delete(handlers::sso::unlink_sso))
         .route("/me/identities/sso/intent", post(handlers::sso::intent))
         .route("/me/sso-only", put(handlers::sso::set_sso_only))
-        .route("/ocr", post(handlers::ocr::scan))
         .route("/ai/polish", get(handlers::polish::status).post(handlers::polish::start))
         .route("/ai/polish/:id", get(handlers::polish::result))
         .route("/ai/transcripts", get(handlers::transcripts::status))
