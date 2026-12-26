@@ -1,24 +1,11 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { useFormAction, type FormAction } from '@/lib/use-form-action';
 
-type ActionFn = (fd: FormData) => Promise<{ error?: string }>;
-
-export default function LoginForm({ action }: { action: ActionFn }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+export default function LoginForm({ action }: { action: FormAction }) {
+  const { error, pending, onSubmit } = useFormAction(action);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        setError(null);
-        start(async () => {
-          const r = await action(fd);
-          if (r?.error) setError(r.error);
-        });
-      }}
-    >
+    <form onSubmit={onSubmit}>
       {error && <div className="error">{error}</div>}
       <div className="row">
         <label htmlFor="email">メールアドレス</label>

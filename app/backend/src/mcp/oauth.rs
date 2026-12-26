@@ -8,7 +8,7 @@ use jsonwebtoken::{decode, decode_header, jwk::Jwk, DecodingKey, Validation};
 use serde::Deserialize;
 use tokio::sync::RwLock;
 
-use crate::oidc::{parse_jwks, ALLOWED_ALGS};
+use crate::oidc::{get_json, http_client, parse_jwks, ALLOWED_ALGS};
 
 /// 公開鍵を持っておく時間
 const KEYS_TTL: Duration = Duration::from_secs(60 * 60);
@@ -82,19 +82,7 @@ pub struct OAuthVerifier {
 
 impl OAuthVerifier {
     pub fn new(issuer: String, resource: String) -> anyhow::Result<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
-        Ok(Self { issuer, resource, http, cache: RwLock::new(Cache::default()) })
-    }
-
-    async fn get_json(&self, url: &str) -> anyhow::Result<serde_json::Value> {
-        let res = self.http.get(url).send().await.with_context(|| format!("GET {url}"))?;
-        if !res.status().is_success() {
-            bail!("GET {url} returned {}", res.status());
-        }
-        serde_json::from_str(&res.text().await?).with_context(|| format!("GET {url}: not JSON"))
+        Ok(Self { issuer, resource, http: http_client()?, cache: RwLock::new(Cache::default()) })
     }
 
     async fn keys(&self, force: bool) -> anyhow::Result<Vec<Jwk>> {
@@ -103,15 +91,13 @@ impl OAuthVerifier {
                 return Ok(keys.clone());
             }
         }
-        let discovery = self
-            .get_json(&format!("{}/.well-known/openid-configuration", self.issuer.trim_end_matches('/')))
-            .await?;
+        let discovery = get_json(&self.http, &format!("{}/.well-known/openid-configuration", self.issuer.trim_end_matches('/'))).await?;
         let jwks_uri = discovery.get("jwks_uri").and_then(|v| v.as_str()).context("jwks_uri")?;
         // 公開鍵は発行元と同じオリジンからだけ取る
         if crate::config::origin_of(jwks_uri) != crate::config::origin_of(&self.issuer) {
             bail!("jwks_uri {jwks_uri} is not on the issuer's origin");
         }
-        let keys = parse_jwks(&self.get_json(jwks_uri).await?);
+        let keys = parse_jwks(&get_json(&self.http, jwks_uri).await?);
         if keys.is_empty() {
             bail!("JWKS has no usable keys");
         }

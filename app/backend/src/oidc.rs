@@ -224,6 +224,20 @@ pub struct Metadata {
     pub jwks_uri: String,
 }
 
+/// 認証サーバーに問い合わせる HTTP クライアント。リダイレクトには従わない
+pub fn http_client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder().timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()).build()
+}
+
+/// JSON を GET する
+pub async fn get_json(http: &reqwest::Client, url: &str) -> anyhow::Result<serde_json::Value> {
+    let res = http.get(url).send().await.with_context(|| format!("GET {url}"))?;
+    if !res.status().is_success() {
+        bail!("GET {url} returned {}", res.status());
+    }
+    serde_json::from_str(&res.text().await?).with_context(|| format!("GET {url}: not JSON"))
+}
+
 #[derive(Default)]
 struct Cache {
     metadata: Option<(Metadata, Instant)>,
@@ -240,21 +254,7 @@ pub struct OidcClient {
 
 impl OidcClient {
     pub fn new(config: SsoConfig) -> anyhow::Result<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            // 認証サーバーのエンドポイントはリダイレクトさせない
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
-        Ok(Self { config, http, cache: RwLock::new(Cache::default()) })
-    }
-
-    async fn get_json(&self, url: &str) -> anyhow::Result<serde_json::Value> {
-        let res = self.http.get(url).send().await.with_context(|| format!("GET {url}"))?;
-        if !res.status().is_success() {
-            bail!("GET {url} returned {}", res.status());
-        }
-        let text = res.text().await?;
-        serde_json::from_str(&text).with_context(|| format!("GET {url}: not JSON"))
+        Ok(Self { config, http: http_client()?, cache: RwLock::new(Cache::default()) })
     }
 
     /// 設定の公開を読む。発行元が設定と違えば使わない
@@ -265,7 +265,7 @@ impl OidcClient {
             }
         }
         let url = format!("{}/.well-known/openid-configuration", self.config.issuer.trim_end_matches('/'));
-        let meta: Metadata = serde_json::from_value(self.get_json(&url).await?).context("discovery document")?;
+        let meta: Metadata = serde_json::from_value(get_json(&self.http, &url).await?).context("discovery document")?;
         if !same_issuer(&meta.issuer, &self.config.issuer) {
             bail!("discovery issuer {} does not match OIDC_ISSUER {}", meta.issuer, self.config.issuer);
         }
@@ -289,7 +289,7 @@ impl OidcClient {
             }
         }
         let meta = self.metadata().await?;
-        let keys = parse_jwks(&self.get_json(&meta.jwks_uri).await?);
+        let keys = parse_jwks(&get_json(&self.http, &meta.jwks_uri).await?);
         if keys.is_empty() {
             bail!("JWKS has no usable keys");
         }
