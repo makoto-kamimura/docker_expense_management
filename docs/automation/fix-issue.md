@@ -79,7 +79,7 @@
 - 影響の大きいファイルの変更（CI の automation-guard でも止まる）
   - `.github/`、`platform/`、`docs/automation/`、`Dockerfile`
   - スキーマ：`app/backend/src/migrate.rs`
-  - 認証：`app/backend/src/auth.rs`、`app/backend/src/oidc.rs`、`app/backend/src/handlers/auth.rs`、`app/backend/src/handlers/sso.rs`、`app/web/src/proxy.ts`、`app/web/src/lib/auth-cookie.ts`、`app/web/src/lib/session.ts`、`app/web/src/lib/sso-auth.ts`
+  - 認証：`app/backend/src/auth.rs`、`app/backend/src/oidc.rs`、`app/backend/src/handlers/auth.rs`・`mcp.rs`・`sso.rs`、`app/backend/src/mcp/` の `limits.rs`・`mod.rs`・`oauth.rs`・`server.rs`、`app/web/src/proxy.ts`、`app/web/src/lib/auth-cookie.ts`、`app/web/src/lib/session.ts`、`app/web/src/lib/sso-auth.ts`
   - 依存：`Cargo.toml`、`Cargo.lock`、`package.json`、`package-lock.json`
 - 差分が 500 行を超える変更
 - テストを消したり、弱めたりする変更
